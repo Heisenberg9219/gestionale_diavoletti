@@ -679,8 +679,9 @@ kbd,
 .new-sale-page .checkout-docked {
   grid-area: pay;
   position: sticky;
-  top: 86px;
+  /* inset prima di top: altrimenti azzera il top e il pannello non resta fermo */
   inset: auto;
+  top: 86px;
   z-index: 1;
   display: block;
   padding: 0;

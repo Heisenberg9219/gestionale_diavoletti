@@ -66,6 +66,8 @@ export default function NewSalePage({
   const [searchMore, setSearchMore] = useState(false);
   const productRequest = useRef(0);
   const productTimer = useRef(null);
+  const paymentPanelRef = useRef(null);
+  const [paymentFocus, setPaymentFocus] = useState(0);
   const [labels, setLabels] = useState({});
   const [message, setMessage] = useState("");
   const [paymentOpen, setPaymentOpen] = useState(false);
@@ -519,10 +521,23 @@ export default function NewSalePage({
       // Il credito del cambio si applica quando si sceglie di pagare, non a ogni articolo aggiunto.
       if (!auto && exchangeCredit?.code && !exchangeApplied && remaining > 0)
         await applyVoucher(exchangeCredit.code, currentSale);
+      // Aperto a mano (pulsante o F8): porta il pannello in vista, anche su schermi bassi.
+      if (!auto) setPaymentFocus((count) => count + 1);
     } catch (error) {
       setMessage(`Impossibile preparare il pagamento: ${error.message}`);
     }
   }
+
+  function showPaymentPanel() {
+    const panel = paymentPanelRef.current;
+    if (!panel) return;
+    panel.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    panel.querySelector(".checkout-dialog")?.scrollTo({ top: 0 });
+    panel.querySelector("footer .primary-action")?.focus({ preventScroll: true });
+  }
+  useEffect(() => {
+    if (paymentFocus) showPaymentPanel();
+  }, [paymentFocus]);
 
   // Pulsante principale del pagamento (anche con F8).
   async function payNow() {
@@ -1112,7 +1127,7 @@ export default function NewSalePage({
             <button
               className="primary-action receipt-pay"
               disabled={!sale?.lines?.length}
-              onClick={openPayment}
+              onClick={() => openPayment()}
             >
               Vai al pagamento
             </button>
@@ -1129,7 +1144,11 @@ export default function NewSalePage({
           </div>
         </aside>
         {paymentOpen && (
-          <aside className="payment-layer checkout-docked" aria-label="Pagamento vendita">
+          <aside
+            ref={paymentPanelRef}
+            className="payment-layer checkout-docked"
+            aria-label="Pagamento vendita"
+          >
             <section className="payment-dialog checkout-dialog">
               <header>
                 <div>
