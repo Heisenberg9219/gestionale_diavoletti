@@ -110,6 +110,14 @@ class DraftReasonSerializer(serializers.Serializer):
     reason = serializers.CharField(max_length=255, allow_blank=False)
 
 
+class RegularizeSaleSerializer(DraftReasonSerializer):
+    payment_method = serializers.ChoiceField(
+        choices=[choice for choice in SalePayment.Method.choices if choice[0] in ("CASH", "CARD", "OTHER")],
+        required=False,
+        allow_null=True,
+    )
+
+
 class RemoveLineSerializer(DraftReasonSerializer):
     line = serializers.UUIDField()
 

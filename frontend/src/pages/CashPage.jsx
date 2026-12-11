@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Banknote, Calculator, CircleCheck, LockKeyhole, ShoppingBag, UnlockKeyhole } from "lucide-react";
 import { request } from "../api";
+import { askConfirm } from "../components/Dialogs";
 import "../cash.css";
 import "../cash-overrides.css";
 
@@ -93,6 +94,18 @@ export default function CashPage({ onNavigate }) {
     setSaving(true);
     setError("");
     try {
+      // Le vendite rimaste aperte non sono incassate e non scaricano il magazzino.
+      const openSales = await request(
+        `/sales/sales/?status=OPEN&cash_session=${session.id}&page_size=1`,
+      ).catch(() => null);
+      const openCount = openSales?.count ?? collection(openSales || []).length;
+      if (openCount > 0) {
+        const proceed = await askConfirm(
+          `${openCount === 1 ? "C'è 1 vendita rimasta aperta" : `Ci sono ${openCount} vendite rimaste aperte`} in questa cassa: non sono incassate e non scaricano il magazzino. Concludile o annullale da Storico vendite (filtro "Aperte"). Vuoi chiudere comunque la cassa?`,
+          { confirmLabel: "Chiudi comunque" },
+        );
+        if (!proceed) return;
+      }
       await request(`/sales/sessions/${session.id}/close/`, {
         method: "POST",
         body: JSON.stringify({ counted_cash_amount: countedAmount.replace(",", ".") }),

@@ -8,7 +8,8 @@ from rest_framework import filters, mixins, viewsets
 from rest_framework.decorators import action
 from rest_framework.response import Response
 
-from api.permissions import IsBusinessOperator
+from django.db.models import Q
+from api.permissions import IsBusinessOperator, IsOwner
 from api.viewsets import OwnerWriteReadViewSet
 from catalog.models import ProductVariant
 from customers.models import Customer
@@ -16,8 +17,8 @@ from giftlists.models import GiftListItem, ReservedStockSaleAuthorization
 from .models import CashRegister, CashSession, Sale, SaleLine, SalePayment
 from .serializers import CashRegisterSerializer, CashSessionSerializer, CloseCashSerializer, LineCommandSerializer, OpenCashSerializer, PaymentCommandSerializer, SaleLineSerializer, SalePaymentSerializer, SaleSerializer, TotalOverrideCommandSerializer
 from .services import KEEP_DISCOUNT, add_sale_payment, close_cash_session, confirm_sale, get_open_sale_stock_warning, open_cash_session, set_sale_line, set_sale_total_override
-from .draft_services import remove_draft_line, remove_draft_payment, cancel_draft_sale
-from .serializers import DraftReasonSerializer, RemoveLineSerializer, RemovePaymentSerializer
+from .draft_services import remove_draft_line, remove_draft_payment, cancel_draft_sale, regularize_open_sale
+from .serializers import DraftReasonSerializer, RegularizeSaleSerializer, RemoveLineSerializer, RemovePaymentSerializer
 from api.factories import serializer_for
 from .models import SaleDraftChange
 from drf_spectacular.utils import extend_schema
@@ -67,6 +68,7 @@ class SaleViewSet(viewsets.ModelViewSet):
             "channel": "channel",
             "location": "location_id",
             "cash_register": "cash_session__cash_register_id",
+            "cash_session": "cash_session_id",
             "brand": "lines__variant__product__brand_id",
             "category": "lines__variant__product__category_id",
             "season": "lines__variant__product__season_id",
@@ -75,10 +77,12 @@ class SaleViewSet(viewsets.ModelViewSet):
         for parameter, field in filters_by_parameter.items():
             if value := self.request.query_params.get(parameter):
                 queryset = queryset.filter(**{field: value})
+        # Le vendite non confermate non hanno data di conferma: per loro conta
+        # il giorno in cui sono state aperte, così restano visibili nel periodo.
         if value := self.request.query_params.get("date_from"):
-            queryset = queryset.filter(confirmed_at__date__gte=value)
+            queryset = queryset.filter(Q(confirmed_at__date__gte=value) | Q(confirmed_at__isnull=True, opened_at__date__gte=value))
         if value := self.request.query_params.get("date_to"):
-            queryset = queryset.filter(confirmed_at__date__lte=value)
+            queryset = queryset.filter(Q(confirmed_at__date__lte=value) | Q(confirmed_at__isnull=True, opened_at__date__lte=value))
         return queryset.distinct()
 
     @action(detail=False, methods=("get",), url_path="export-csv")
@@ -151,6 +155,20 @@ class SaleViewSet(viewsets.ModelViewSet):
         data = DraftReasonSerializer(data=request.data)
         data.is_valid(raise_exception=True)
         sale = cancel_draft_sale(sale=self.get_object(), cancelled_by=request.user, reason=data.validated_data["reason"])
+        return Response(self.get_serializer(sale).data)
+
+    @extend_schema(request=RegularizeSaleSerializer)
+    @action(detail=True, methods=("post",), permission_classes=(IsOwner,))
+    def regularize(self, request, pk=None):
+        """Conclude una vendita rimasta aperta nel giorno e nella cassa in cui è stata fatta."""
+        data = RegularizeSaleSerializer(data=request.data)
+        data.is_valid(raise_exception=True)
+        sale = regularize_open_sale(
+            sale=self.get_object(),
+            confirmed_by=request.user,
+            reason=data.validated_data["reason"],
+            payment_method=data.validated_data.get("payment_method"),
+        )
         return Response(self.get_serializer(sale).data)
 
     @extend_schema(responses=serializer_for(SaleDraftChange, fully_read_only=True)(many=True))

@@ -1,7 +1,9 @@
 import { useEffect, useMemo, useState } from "react";
 import { CalendarDays, ChevronDown, Download, Filter, RotateCcw, Search, ShoppingBag, X } from "lucide-react";
 import { downloadFile, request } from "../api";
+import { askConfirm, askText } from "../components/Dialogs";
 import PaginatedRows from "../components/PaginatedRows";
+import { notify } from "../components/Toasts";
 import "../sales.css";
 
 const euro = new Intl.NumberFormat("it-IT", { style: "currency", currency: "EUR" });
@@ -99,7 +101,117 @@ function SelectField({ label, value, onChange, options }) {
   );
 }
 
-export default function SalesPage({ onStartReturn }) {
+const REGULARIZE_METHODS = [
+  ["CASH", "Contanti"],
+  ["CARD", "Carta"],
+  ["OTHER", "Altro"],
+];
+
+// Vendita rimasta aperta: il titolare può concluderla (scarica il magazzino,
+// nel giorno e nella cassa in cui è stata fatta) oppure annullarla.
+function OpenSaleActions({ sale, onChanged }) {
+  const paid = (sale.payments || []).reduce((sum, payment) => sum + Number(payment.amount || 0), 0);
+  const missing = Math.max(0, Number(sale.final_total_amount || 0) - paid);
+  const hasLines = (sale.lines || []).length > 0;
+  const [method, setMethod] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const saleDay = new Intl.DateTimeFormat("it-IT", { day: "2-digit", month: "long", year: "numeric" }).format(
+    new Date(sale.opened_at),
+  );
+
+  async function conclude() {
+    setError("");
+    if (missing > 0 && !method) {
+      setError("Indica come è stata pagata la parte mancante.");
+      return;
+    }
+    const ok = await askConfirm(
+      `La vendita verrà conclusa con data ${saleDay} e gli articoli verranno scaricati dal magazzino. Se la cassa di quel giorno è già chiusa, il suo conteggio viene ricalcolato.`,
+      { confirmLabel: "Concludi vendita" },
+    );
+    if (!ok) return;
+    setBusy(true);
+    try {
+      const updated = await request(`/sales/sales/${sale.id}/regularize/`, {
+        method: "POST",
+        body: JSON.stringify({
+          reason: "Vendita rimasta aperta conclusa dallo storico",
+          payment_method: missing > 0 ? method : null,
+        }),
+      });
+      notify(`Vendita conclusa: ${updated.number}`);
+      onChanged();
+    } catch (requestError) {
+      setError(requestError.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function cancel() {
+    setError("");
+    const reason = await askText("Perché annulli questa vendita? (es. cliente non ha acquistato)");
+    if (reason === null) return;
+    if (!reason.trim()) {
+      setError("Per annullare serve una motivazione.");
+      return;
+    }
+    setBusy(true);
+    try {
+      await request(`/sales/sales/${sale.id}/cancel/`, {
+        method: "POST",
+        body: JSON.stringify({ reason: reason.trim() }),
+      });
+      notify("Vendita annullata: il magazzino non è stato toccato.");
+      onChanged();
+    } catch (requestError) {
+      setError(requestError.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="open-sale-actions">
+      <p className="open-sale-title">Vendita rimasta aperta</p>
+      <p className="open-sale-text">
+        Finché non è conclusa, gli articoli non vengono scaricati dal magazzino. Concludila se il cliente ha
+        comprato, annullala se non ha acquistato.
+      </p>
+      {hasLines && missing > 0 && (
+        <label className="open-sale-method">
+          <span>Pagamento mancante: {euro.format(missing)}. Pagata con</span>
+          <select value={method} onChange={(event) => setMethod(event.target.value)} disabled={busy}>
+            <option value="">Scegli…</option>
+            {REGULARIZE_METHODS.map(([value, label]) => (
+              <option key={value} value={value}>
+                {label}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
+      {error && (
+        <p className="open-sale-error" role="alert">
+          {error}
+        </p>
+      )}
+      <div className="open-sale-buttons">
+        {hasLines && (
+          <button type="button" className="primary-action" onClick={conclude} disabled={busy}>
+            Concludi vendita
+          </button>
+        )}
+        <button type="button" className="secondary-action" onClick={cancel} disabled={busy}>
+          Annulla vendita
+        </button>
+      </div>
+    </div>
+  );
+}
+
+export default function SalesPage({ onStartReturn, canManageOpenSales = false }) {
   const [filters, setFilters] = useState(initialFilters);
   const [sales, setSales] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -108,6 +220,7 @@ export default function SalesPage({ onStartReturn }) {
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [periodDraft, setPeriodDraft] = useState({ dateFrom: "", dateTo: "", preset: "" });
   const [selectedId, setSelectedId] = useState(null);
+  const [reloadKey, setReloadKey] = useState(0);
   const [options, setOptions] = useState({
     brands: [],
     categories: [],
@@ -146,7 +259,7 @@ export default function SalesPage({ onStartReturn }) {
       })
       .catch(() => setError("Non è stato possibile caricare lo storico vendite."))
       .finally(() => setLoading(false));
-  }, [query]);
+  }, [query, reloadKey]);
   useEffect(() => {
     Promise.all([
       request("/catalog/brands/?active=true"),
@@ -560,6 +673,12 @@ export default function SalesPage({ onStartReturn }) {
               >
                 <RotateCcw size={17} /> Avvia un reso
               </button>
+            ) : selected.status === "OPEN" && canManageOpenSales ? (
+              <OpenSaleActions
+                key={selected.id}
+                sale={selected}
+                onChanged={() => setReloadKey((value) => value + 1)}
+              />
             ) : (
               <p className="sale-detail-note">Un reso richiede una vendita conclusa.</p>
             )}

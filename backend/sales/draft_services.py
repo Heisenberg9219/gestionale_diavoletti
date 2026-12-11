@@ -3,7 +3,21 @@ from django.db import transaction
 from django.utils import timezone
 
 from .models import Sale, SaleDraftChange, SaleLine, SalePayment
-from .services import _refresh_sale_totals, set_sale_total_override
+from .models import CashSession
+from .services import (
+    _money,
+    _refresh_sale_totals,
+    add_sale_payment,
+    confirm_sale,
+    expected_cash_for_session,
+    set_sale_total_override,
+)
+
+REGULARIZE_PAYMENT_METHODS = (
+    SalePayment.Method.CASH,
+    SalePayment.Method.CARD,
+    SalePayment.Method.OTHER,
+)
 
 
 def _open_sale(sale, reason):
@@ -77,4 +91,77 @@ def cancel_draft_sale(*, sale, cancelled_by, reason):
     sale.cancelled_by = cancelled_by
     sale.cancelled_at = timezone.now()
     sale.save(update_fields=("status", "cancelled_by", "cancelled_at", "updated_at"))
+    return sale
+
+
+@transaction.atomic
+def regularize_open_sale(*, sale, confirmed_by, reason, payment_method=None):
+    """Conclude una vendita rimasta aperta (solo titolare).
+
+    La vendita viene registrata nel giorno e nella cassa in cui è stata fatta,
+    anche se quella cassa è già chiusa: in quel caso il contante atteso e la
+    differenza della cassa vengono ricalcolati. Il magazzino viene scaricato
+    come in una conferma normale.
+    """
+    sale = _open_sale(sale, reason)
+    if not sale.lines.exists():
+        raise ValidationError("La vendita è vuota: annullala invece di concluderla.")
+
+    _refresh_sale_totals(sale)
+    sale.refresh_from_db()
+    paid = _money(sum((payment.amount for payment in sale.payments.all()), _money(0)))
+    missing = _money(sale.final_total_amount - paid)
+
+    occurred_at = sale.opened_at
+    added_payment = None
+    if missing > 0:
+        if payment_method not in REGULARIZE_PAYMENT_METHODS:
+            raise ValidationError(
+                f"Mancano {missing} € di pagamento: indica come è stata pagata la vendita."
+            )
+        added_payment = add_sale_payment(
+            sale=sale,
+            method=payment_method,
+            amount=missing,
+            cash_received_amount=missing if payment_method == SalePayment.Method.CASH else None,
+            transaction_reference="Regolarizzazione vendita aperta",
+            created_by=confirmed_by,
+            occurred_at=occurred_at,
+        )
+
+    session = sale.cash_session
+    session_was_closed = bool(session and session.status == CashSession.Status.CLOSED)
+
+    sale = confirm_sale(
+        sale=sale,
+        confirmed_by=confirmed_by,
+        confirmed_at=occurred_at,
+        allow_closed_cash_session=True,
+    )
+
+    snapshot = {
+        "number": sale.number,
+        "total": str(sale.final_total_amount),
+        "added_payment_method": added_payment.method if added_payment else None,
+        "added_payment_amount": str(added_payment.amount) if added_payment else None,
+        "cash_session_closed": session_was_closed,
+    }
+
+    if session_was_closed:
+        session = CashSession.objects.select_for_update().get(pk=session.pk)
+        snapshot["previous_expected_cash_amount"] = str(session.expected_cash_amount)
+        snapshot["previous_cash_difference"] = str(session.cash_difference)
+        session.expected_cash_amount = expected_cash_for_session(session)
+        session.cash_difference = _money(session.counted_cash_amount - session.expected_cash_amount)
+        session.save(update_fields=("expected_cash_amount", "cash_difference", "updated_at"))
+        snapshot["expected_cash_amount"] = str(session.expected_cash_amount)
+        snapshot["cash_difference"] = str(session.cash_difference)
+
+    SaleDraftChange.objects.create(
+        sale=sale,
+        operation="REGULARIZE",
+        reason=reason.strip(),
+        snapshot=snapshot,
+        created_by=confirmed_by,
+    )
     return sale

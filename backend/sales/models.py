@@ -10,7 +10,7 @@ from core.models import UUIDTimeStampedModel
 
 class SaleDraftChange(UUIDTimeStampedModel):
     sale = models.ForeignKey("Sale", on_delete=models.PROTECT, related_name="draft_changes")
-    operation = models.CharField(max_length=32, choices=[("REMOVE_LINE", "Rimozione riga"), ("REMOVE_PAYMENT", "Rimozione pagamento"), ("CANCEL", "Annullamento")])
+    operation = models.CharField(max_length=32, choices=[("REMOVE_LINE", "Rimozione riga"), ("REMOVE_PAYMENT", "Rimozione pagamento"), ("CANCEL", "Annullamento"), ("REGULARIZE", "Conclusione vendita rimasta aperta")])
     reason = models.CharField(max_length=255)
     snapshot = models.JSONField(default=dict)
     created_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)

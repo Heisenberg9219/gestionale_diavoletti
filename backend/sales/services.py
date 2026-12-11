@@ -112,6 +112,24 @@ def other_cash_income_total(cash_session):
 
 
 @transaction.atomic
+def expected_cash_for_session(cash_session):
+    """Contante atteso nel cassetto: fondo iniziale, vendite confermate in contanti e altri incassi."""
+    cash_sales = SalePayment.objects.filter(
+        sale__cash_session=cash_session,
+        sale__status=Sale.Status.CONFIRMED,
+        method=SalePayment.Method.CASH,
+    ).aggregate(total=Sum("amount"))["total"] or Decimal("0.00")
+
+    return (
+        cash_session.opening_cash_amount
+        + cash_sales
+        + other_cash_income_total(cash_session)
+    ).quantize(
+        Decimal("0.01"),
+        rounding=ROUND_HALF_UP,
+    )
+
+
 def close_cash_session(
     *,
     cash_session,
@@ -134,20 +152,7 @@ def close_cash_session(
             "Il contante contato non può essere negativo."
         )
 
-    cash_sales = SalePayment.objects.filter(
-        sale__cash_session=cash_session,
-        sale__status=Sale.Status.CONFIRMED,
-        method=SalePayment.Method.CASH,
-    ).aggregate(total=Sum("amount"))["total"] or Decimal("0.00")
-
-    expected_cash_amount = (
-        cash_session.opening_cash_amount
-        + cash_sales
-        + other_cash_income_total(cash_session)
-    ).quantize(
-        Decimal("0.01"),
-        rounding=ROUND_HALF_UP,
-    )
+    expected_cash_amount = expected_cash_for_session(cash_session)
     cash_difference = (
         counted_cash_amount - expected_cash_amount
     ).quantize(
@@ -809,6 +814,7 @@ def confirm_sale(
     sale,
     confirmed_by,
     confirmed_at=None,
+    allow_closed_cash_session=False,
 ):
     sale = (
         Sale.objects.select_for_update(of=("self",))
@@ -851,7 +857,10 @@ def confirm_sale(
                 "La vendita al banco richiede una sessione di cassa."
             )
 
-        if sale.cash_session.status != CashSession.Status.OPEN:
+        if (
+            sale.cash_session.status != CashSession.Status.OPEN
+            and not allow_closed_cash_session
+        ):
             raise ValidationError(
                 "La sessione di cassa non è aperta."
             )

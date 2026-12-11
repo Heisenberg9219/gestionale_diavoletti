@@ -474,6 +474,7 @@ export default function DashboardPage({ user, onLogout }) {
             </section>
           ) : active === "Storico vendite" ? (
             <SalesPage
+              canManageOpenSales={Boolean(user?.is_superuser || user?.roles?.includes("Titolare"))}
               onStartReturn={(sale) => {
                 setReturnSale(sale);
                 setActive("Resi");

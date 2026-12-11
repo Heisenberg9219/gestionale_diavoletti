@@ -1822,6 +1822,56 @@ kbd,
   color: var(--muted);
   font-size: 13px;
 }
+
+/* Vendita rimasta aperta: concludi o annulla (titolare) */
+.open-sale-actions {
+  margin-top: 14px;
+  padding: 14px;
+  border: 1px solid var(--warn-soft);
+  border-radius: var(--radius-sm);
+  background: var(--warn-soft);
+  color: var(--ink);
+  display: grid;
+  gap: 10px;
+}
+.open-sale-title {
+  margin: 0;
+  font-weight: 800;
+  color: var(--warn);
+}
+.open-sale-text {
+  margin: 0;
+  font-size: 13px;
+  color: var(--muted);
+}
+.open-sale-method {
+  display: grid;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 700;
+}
+.open-sale-method select {
+  height: 38px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  padding: 0 10px;
+  background: var(--surface);
+  font: inherit;
+}
+.open-sale-error {
+  margin: 0;
+  font-size: 13px;
+  color: var(--red-dark);
+}
+.open-sale-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.open-sale-buttons button {
+  flex: 1 1 140px;
+}
+
 @media (max-width: 1100px) {
   .sales-split.has-detail {
     grid-template-columns: minmax(0, 1fr);
