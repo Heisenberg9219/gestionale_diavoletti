@@ -382,6 +382,17 @@ def set_sale_line(
             if existing_line is not None and manual_unit_price is None
             else None
         )
+        # Anche un prezzo manuale senza percentuale (es. il prezzo della vendita
+        # originale in una modifica) resta quando cambia solo la quantità.
+        if (
+            existing_line is not None
+            and manual_unit_price is None
+            and discount_percentage is None
+            and existing_line.manual_unit_price is not None
+        ):
+            manual_unit_price = existing_line.manual_unit_price
+            manual_override_reason = existing_line.manual_override_reason
+            manual_override_by = existing_line.manual_override_by
     elif discount_percentage not in (None, ""):
         if manual_unit_price is not None:
             raise ValidationError(

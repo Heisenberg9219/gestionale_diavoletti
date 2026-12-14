@@ -65,6 +65,23 @@ class SaleSerializer(OwnerOnlyFieldsMixin, serializers.ModelSerializer):
     def get_customer_name(self, sale):
         return sale.customer.full_name if sale.customer else ""
 
+    exchange = serializers.SerializerMethodField()
+    replaced_by = serializers.SerializerMethodField()
+
+    def get_exchange(self, sale):
+        if not sale.exchanged_from_id:
+            return None
+        from .edit_services import exchange_details
+
+        return exchange_details(sale)
+
+    def get_replaced_by(self, sale):
+        return [
+            {"id": str(item.id), "number": item.number, "status": item.status}
+            for item in sorted(sale.exchanges.all(), key=lambda item: item.opened_at)
+            if item.status != Sale.Status.CANCELLED
+        ]
+
     def get_cash_register_name(self, sale):
         if sale.cash_session_id:
             return sale.cash_session.cash_register.name
@@ -72,7 +89,7 @@ class SaleSerializer(OwnerOnlyFieldsMixin, serializers.ModelSerializer):
 
     class Meta:
         model = Sale; fields = "__all__"
-        read_only_fields = ("id", "number", "status", "opened_at", "opened_by", "confirmed_at", "confirmed_by", "cancelled_at", "cancelled_by", "subtotal_amount", "discount_amount", "tax_amount", "calculated_total_amount", "manual_total_adjustment", "manual_total_override_amount", "manual_override_reason", "final_total_amount", "total_cost_amount", "manual_override_by", "created_at", "updated_at")
+        read_only_fields = ("id", "number", "status", "exchanged_from", "opened_at", "opened_by", "confirmed_at", "confirmed_by", "cancelled_at", "cancelled_by", "subtotal_amount", "discount_amount", "tax_amount", "calculated_total_amount", "manual_total_adjustment", "manual_total_override_amount", "manual_override_reason", "final_total_amount", "total_cost_amount", "manual_override_by", "created_at", "updated_at")
 
 
 class OpenCashSerializer(serializers.Serializer):

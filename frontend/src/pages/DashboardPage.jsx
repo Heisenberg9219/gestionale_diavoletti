@@ -114,6 +114,8 @@ export default function DashboardPage({ user, onLogout }) {
   const [mobileMenu, setMobileMenu] = useState(false);
   const [returnSale, setReturnSale] = useState(null);
   const [exchangeCredit, setExchangeCredit] = useState(null);
+  // Vendita da riprendere (aperta) o da modificare (conclusa) in Nuova vendita.
+  const [saleAction, setSaleAction] = useState(null);
   const [overview, setOverview] = useState(emptyOverview);
   const [loading, setLoading] = useState(true);
   const [bellOpen, setBellOpen] = useState(false);
@@ -475,6 +477,16 @@ export default function DashboardPage({ user, onLogout }) {
           ) : active === "Storico vendite" ? (
             <SalesPage
               canManageOpenSales={Boolean(user?.is_superuser || user?.roles?.includes("Titolare"))}
+              onResumeSale={(sale) => {
+                setExchangeCredit(null);
+                setSaleAction({ type: "resume", sale });
+                setActive("Nuova vendita");
+              }}
+              onEditSale={(sale) => {
+                setExchangeCredit(null);
+                setSaleAction({ type: "edit", sale });
+                setActive("Nuova vendita");
+              }}
               onStartReturn={(sale) => {
                 setReturnSale(sale);
                 setActive("Resi");
@@ -489,6 +501,9 @@ export default function DashboardPage({ user, onLogout }) {
               onConsumeQuery={() => setSaleQuery("")}
               exchangeCredit={exchangeCredit}
               onClearExchange={() => setExchangeCredit(null)}
+              onSetExchange={setExchangeCredit}
+              saleAction={saleAction}
+              onConsumeSaleAction={() => setSaleAction(null)}
             />
           ) : active === "Resi" ? (
             <ReturnsPage

@@ -49,10 +49,21 @@ function quickCashAmounts(due) {
   return [...new Set(options.map((value) => Math.round(value * 100) / 100))].slice(0, 5);
 }
 
+// Nome dell'articolo di una riga già salvata (vendita ripresa o modificata).
+const lineLabel = (line) =>
+  [line.product_name_snapshot, [line.color_snapshot, line.size_snapshot].filter(Boolean).join(" ")]
+    .filter(Boolean)
+    .join(" · ") ||
+  line.sku_snapshot ||
+  "Articolo";
+
 export default function NewSalePage({
   onNavigate,
   exchangeCredit,
   onClearExchange,
+  onSetExchange,
+  saleAction,
+  onConsumeSaleAction,
   initialQuery,
   onConsumeQuery,
 }) {
@@ -132,6 +143,90 @@ export default function NewSalePage({
       )
       .finally(() => setCheckingSession(false));
   }, []);
+
+  // Vendita ripresa dallo storico (aperta) o vendita conclusa da modificare:
+  // appena la cassa è pronta si carica nel carrello.
+  useEffect(() => {
+    if (!saleAction || !session) return;
+    const { type, sale: target } = saleAction;
+    onConsumeSaleAction?.();
+    const body = JSON.stringify({ cash_session: session.id });
+    (type === "edit"
+      ? request(`/sales/sales/${target.id}/start-edit/`, { method: "POST", body })
+      : request(`/sales/sales/${target.id}/resume/`, { method: "POST", body })
+    )
+      .then((loaded) => {
+        setSale(loaded);
+        setSelectedCustomer(
+          loaded.customer ? { id: loaded.customer, full_name: loaded.customer_name } : null,
+        );
+        if (loaded.exchange) {
+          const credit = loaded.exchange;
+          onSetExchange?.({
+            voucherId: credit.voucher_id,
+            code: credit.voucher_code,
+            amount: Number(credit.credit_amount),
+            returnNumber: credit.return_number,
+            editOf: { id: credit.original_sale, number: credit.original_number },
+            saleId: loaded.id,
+          });
+          setExchangeApplied((loaded.payments || []).some((payment) => payment.method === "STORE_CREDIT"));
+          setMessage(
+            `Stai modificando la vendita ${credit.original_number}: togli o aggiungi articoli, poi vai al pagamento.`,
+          );
+        } else {
+          setMessage("Vendita ripresa: puoi aggiungere o togliere articoli e incassarla.");
+        }
+        inputRef.current?.focus();
+      })
+      .catch((error) => setMessage(`Impossibile aprire la vendita: ${error.message}`));
+  }, [saleAction, session]);
+
+  const editing = exchangeCredit?.editOf && sale && exchangeCredit.saleId === sale.id;
+
+  async function cancelEdit() {
+    const ok = await askConfirm(
+      `Annullare la modifica? La vendita ${exchangeCredit.editOf.number} torna com'era e gli articoli tornano venduti.`,
+      { confirmLabel: "Annulla modifica" },
+    );
+    if (!ok) return;
+    try {
+      await request(`/sales/sales/${sale.id}/cancel-edit/`, { method: "POST", body: JSON.stringify({}) });
+      setSale(null);
+      setSelectedCustomer(null);
+      setPaymentOpen(false);
+      setExchangeApplied(false);
+      onClearExchange?.();
+      setMessage(`Modifica annullata: la vendita ${exchangeCredit.editOf.number} è tornata com'era.`);
+    } catch (error) {
+      setMessage(`Impossibile annullare la modifica: ${error.message}`);
+    }
+  }
+
+  // La cliente riporta tutto e non prende niente: resta solo il reso, con il credito sul buono.
+  async function finishAsReturnOnly() {
+    const ok = await askConfirm(
+      `La cliente non prende niente: il credito di ${euro.format(exchangeCredit.amount)} resta sul buono ${exchangeCredit.code} da consegnarle.`,
+      { confirmLabel: "Conferma" },
+    );
+    if (!ok) return;
+    try {
+      await request(`/sales/sales/${sale.id}/cancel/`, {
+        method: "POST",
+        body: JSON.stringify({ reason: "Modifica vendita: la cliente ha reso tutto" }),
+      });
+      const done = `Reso registrato: il credito di ${euro.format(exchangeCredit.amount)} resta sul buono ${exchangeCredit.code}, consegnalo alla cliente.`;
+      setSale(null);
+      setSelectedCustomer(null);
+      setPaymentOpen(false);
+      setExchangeApplied(false);
+      onClearExchange?.();
+      setMessage(done);
+      notify(done);
+    } catch (error) {
+      setMessage(`Operazione non riuscita: ${error.message}`);
+    }
+  }
 
   // Il pagamento resta aperto accanto al carrello e si aggiorna quando cambia il totale.
   const lineCount = sale?.lines?.length || 0;
@@ -655,6 +750,29 @@ export default function NewSalePage({
       setPaying(false);
     }
   }
+  // Dopo la conferma (da qualunque pulsante): svuota il carrello e, se era un
+  // cambio o una modifica, dice quanto resta sul buono e chiude il cambio.
+  async function afterConfirmed(confirmed) {
+    setPaymentOpen(false);
+    setSale(null);
+    if (exchangeCredit?.editOf) setSelectedCustomer(null);
+    setLabels({});
+    let doneMessage = `Vendita ${confirmed.number} registrata correttamente.`;
+    if (exchangeCredit) {
+      const voucher = await request(`/vouchers/vouchers/${exchangeCredit.voucherId}/`).catch(() => null);
+      const left = Number(voucher?.current_balance || 0);
+      const what = exchangeCredit.editOf ? "Modifica conclusa" : "Cambio concluso";
+      doneMessage +=
+        left > 0
+          ? ` ${what}: restano ${euro.format(left)} sul buono ${exchangeCredit.code}, consegnalo al cliente.`
+          : ` ${what}: credito del reso interamente utilizzato.`;
+      setExchangeApplied(false);
+      onClearExchange?.();
+    }
+    setMessage(doneMessage);
+    notify(doneMessage);
+    inputRef.current?.focus();
+  }
   async function completePayment() {
     if (Math.round(paymentTotal(sale) * 100) > 0)
       return setPaymentError("Registra i pagamenti prima di concludere la vendita.");
@@ -665,23 +783,7 @@ export default function NewSalePage({
         method: "POST",
         body: JSON.stringify({}),
       });
-      setPaymentOpen(false);
-      setSale(null);
-      setLabels({});
-      let doneMessage = `Vendita ${confirmed.number} registrata correttamente.`;
-      if (exchangeCredit) {
-        const voucher = await request(`/vouchers/vouchers/${exchangeCredit.voucherId}/`).catch(() => null);
-        const left = Number(voucher?.current_balance || 0);
-        doneMessage +=
-          left > 0
-            ? ` Cambio concluso: restano ${euro.format(left)} sul buono ${exchangeCredit.code}, consegnalo al cliente.`
-            : " Cambio concluso: credito del reso interamente utilizzato.";
-        setExchangeApplied(false);
-        onClearExchange?.();
-      }
-      setMessage(doneMessage);
-      notify(doneMessage);
-      inputRef.current?.focus();
+      await afterConfirmed(confirmed);
     } catch (error) {
       setPaymentError(`Vendita non conclusa: ${error.message}`);
     } finally {
@@ -779,12 +881,7 @@ export default function NewSalePage({
           method: "POST",
           body: JSON.stringify({}),
         });
-        setPaymentOpen(false);
-        setSale(null);
-        setLabels({});
-        setMessage(`Vendita ${confirmed.number} registrata correttamente.`);
-        notify(`Vendita ${confirmed.number} registrata correttamente.`);
-        inputRef.current?.focus();
+        await afterConfirmed(confirmed);
       }
     } catch (error) {
       setPaymentError(`Pagamento non completato: ${error.message}`);
@@ -833,11 +930,7 @@ export default function NewSalePage({
         method: "POST",
         body: JSON.stringify({}),
       });
-      setPaymentOpen(false);
-      setSale(null);
-      setLabels({});
-      setMessage(`Vendita ${confirmed.number} registrata correttamente.`);
-      notify(`Vendita ${confirmed.number} registrata correttamente.`);
+      await afterConfirmed(confirmed);
     } catch (error) {
       const remaining = Math.max(0, paymentTotal(updated)).toFixed(2);
       setSplitCash("0.00");
@@ -884,7 +977,40 @@ export default function NewSalePage({
           {sale ? "Scontrino in corso" : "Scontrino vuoto"}
         </div>
       </div>
-      {exchangeCredit && (
+      {editing && (
+        <div className="exchange-banner">
+          <div>
+            <strong>Modifica della vendita {exchangeCredit.editOf.number}</strong>
+            <span>
+              Credito {euro.format(exchangeCredit.amount)} (buono {exchangeCredit.code}): togli o aggiungi
+              articoli, al pagamento il credito si applica da solo.
+            </span>
+            {(() => {
+              const total = Number(sale.final_total_amount || 0);
+              const difference = Math.round((total - exchangeCredit.amount) * 100) / 100;
+              return (
+                <b className="exchange-difference">
+                  Nuova spesa {euro.format(total)} − credito {euro.format(exchangeCredit.amount)}:{" "}
+                  {difference > 0
+                    ? `la cliente paga ${euro.format(difference)}`
+                    : difference < 0
+                      ? `restano ${euro.format(-difference)} sul buono`
+                      : "niente da pagare"}
+                </b>
+              );
+            })()}
+          </div>
+          {!sale.lines?.length && (
+            <button type="button" className="secondary-action" onClick={finishAsReturnOnly}>
+              Non prende niente
+            </button>
+          )}
+          <button type="button" className="secondary-action" onClick={cancelEdit}>
+            Annulla modifica
+          </button>
+        </div>
+      )}
+      {exchangeCredit && !editing && (
         <div className="exchange-banner">
           <div>
             <strong>Cambio dal reso {exchangeCredit.returnNumber}</strong>
@@ -1029,7 +1155,7 @@ export default function NewSalePage({
               sale.lines.map((line) => (
                 <div className="receipt-line" key={line.id}>
                   <div>
-                    <strong>{labels[line.variant] || "Articolo aggiunto"}</strong>
+                    <strong>{labels[line.variant] || lineLabel(line)}</strong>
                     <span>
                       {(() => {
                         const lineTotal =

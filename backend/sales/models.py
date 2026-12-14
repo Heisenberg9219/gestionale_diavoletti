@@ -10,7 +10,7 @@ from core.models import UUIDTimeStampedModel
 
 class SaleDraftChange(UUIDTimeStampedModel):
     sale = models.ForeignKey("Sale", on_delete=models.PROTECT, related_name="draft_changes")
-    operation = models.CharField(max_length=32, choices=[("REMOVE_LINE", "Rimozione riga"), ("REMOVE_PAYMENT", "Rimozione pagamento"), ("CANCEL", "Annullamento"), ("REGULARIZE", "Conclusione vendita rimasta aperta")])
+    operation = models.CharField(max_length=32, choices=[("REMOVE_LINE", "Rimozione riga"), ("REMOVE_PAYMENT", "Rimozione pagamento"), ("CANCEL", "Annullamento"), ("REGULARIZE", "Conclusione vendita rimasta aperta"), ("RESUME", "Ripresa vendita aperta"), ("EDIT_CANCEL", "Annullamento modifica vendita")])
     reason = models.CharField(max_length=255)
     snapshot = models.JSONField(default=dict)
     created_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
@@ -172,6 +172,15 @@ class Sale(UUIDTimeStampedModel):
         "core.Location",
         on_delete=models.PROTECT,
         related_name="sales",
+    )
+    # Vendita nata dalla modifica di una vendita conclusa: gli articoli della
+    # vendita originale sono stati resi (con buono) e riportati qui.
+    exchanged_from = models.ForeignKey(
+        "self",
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name="exchanges",
     )
     status = models.CharField(
         max_length=16,

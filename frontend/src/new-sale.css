@@ -896,3 +896,8 @@
     align-items: stretch;
   }
 }
+.exchange-banner .exchange-difference {
+  color: var(--ink, #18151a);
+  font-size: 14px;
+  font-weight: 800;
+}

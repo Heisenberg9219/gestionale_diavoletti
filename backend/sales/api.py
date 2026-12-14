@@ -17,6 +17,7 @@ from giftlists.models import GiftListItem, ReservedStockSaleAuthorization
 from .models import CashRegister, CashSession, Sale, SaleLine, SalePayment
 from .serializers import CashRegisterSerializer, CashSessionSerializer, CloseCashSerializer, LineCommandSerializer, OpenCashSerializer, PaymentCommandSerializer, SaleLineSerializer, SalePaymentSerializer, SaleSerializer, TotalOverrideCommandSerializer
 from .services import KEEP_DISCOUNT, add_sale_payment, close_cash_session, confirm_sale, get_open_sale_stock_warning, open_cash_session, set_sale_line, set_sale_total_override
+from .edit_services import cancel_sale_edit, resume_open_sale, start_sale_edit
 from .draft_services import remove_draft_line, remove_draft_payment, cancel_draft_sale, regularize_open_sale
 from .serializers import DraftReasonSerializer, RegularizeSaleSerializer, RemoveLineSerializer, RemovePaymentSerializer
 from api.factories import serializer_for
@@ -42,7 +43,7 @@ class CashSessionViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, views
 
 
 class SaleViewSet(viewsets.ModelViewSet):
-    queryset = Sale.objects.select_related("cash_session__cash_register", "customer", "location").prefetch_related("lines__variant__product__brand", "payments")
+    queryset = Sale.objects.select_related("cash_session__cash_register", "customer", "location").prefetch_related("lines__variant__product__brand", "payments", "exchanges")
     serializer_class = SaleSerializer; permission_classes = (IsBusinessOperator,)
     filter_backends = (filters.SearchFilter, filters.OrderingFilter)
     search_fields = (
@@ -57,6 +58,7 @@ class SaleViewSet(viewsets.ModelViewSet):
         "create": "can_create", "set_line": "can_create", "add_with_gift_check": "can_create",
         "set_customer": "can_create", "set_total": "can_create", "add_payment": "can_create",
         "remove_line": "can_delete", "remove_payment": "can_delete", "cancel": "can_delete",
+        "resume": "can_create", "start_edit": "can_create", "cancel_edit": "can_delete",
         "confirm": "can_update", "update": "can_update", "partial_update": "can_update",
     }
 
@@ -156,6 +158,32 @@ class SaleViewSet(viewsets.ModelViewSet):
         data.is_valid(raise_exception=True)
         sale = cancel_draft_sale(sale=self.get_object(), cancelled_by=request.user, reason=data.validated_data["reason"])
         return Response(self.get_serializer(sale).data)
+
+    def _cash_session_from_request(self, request):
+        session_id = request.data.get("cash_session")
+        if not session_id:
+            raise ValidationError({"cash_session": "Indica la cassa aperta."})
+        return get_object_or_404(CashSession, pk=session_id)
+
+    @extend_schema(request=None)
+    @action(detail=True, methods=("post",))
+    def resume(self, request, pk=None):
+        """Riprende una vendita aperta nella cassa di oggi."""
+        sale = resume_open_sale(sale=self.get_object(), cash_session=self._cash_session_from_request(request), resumed_by=request.user)
+        return Response(self.get_serializer(sale).data)
+
+    @extend_schema(request=None)
+    @action(detail=True, methods=("post",), url_path="start-edit")
+    def start_edit(self, request, pk=None):
+        """Modifica una vendita conclusa: apre una nuova vendita con gli stessi articoli e il credito del reso."""
+        sale = start_sale_edit(original_sale=self.get_object(), cash_session=self._cash_session_from_request(request), started_by=request.user)
+        return Response(self.get_serializer(sale).data)
+
+    @extend_schema(request=None)
+    @action(detail=True, methods=("post",), url_path="cancel-edit")
+    def cancel_edit(self, request, pk=None):
+        """Annulla una modifica non conclusa: la vendita originale torna com'era."""
+        return Response(self.get_serializer(cancel_sale_edit(sale=self.get_object(), cancelled_by=request.user)).data)
 
     @extend_schema(request=RegularizeSaleSerializer)
     @action(detail=True, methods=("post",), permission_classes=(IsOwner,))

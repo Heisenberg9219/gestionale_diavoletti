@@ -1,5 +1,16 @@
 import { useEffect, useMemo, useState } from "react";
-import { CalendarDays, ChevronDown, Download, Filter, RotateCcw, Search, ShoppingBag, X } from "lucide-react";
+import {
+  CalendarDays,
+  ChevronDown,
+  Download,
+  Filter,
+  PencilLine,
+  PlayCircle,
+  RotateCcw,
+  Search,
+  ShoppingBag,
+  X,
+} from "lucide-react";
 import { downloadFile, request } from "../api";
 import { askConfirm, askText } from "../components/Dialogs";
 import PaginatedRows from "../components/PaginatedRows";
@@ -79,6 +90,14 @@ const QUICK_PERIODS = [
 ];
 const statusLabel = (status) =>
   status === "CONFIRMED" ? "Conclusa" : status === "CANCELLED" ? "Annullata" : "Aperta";
+// Una vendita conclusa poi modificata resta nello storico, segnata come "Modificata".
+const isModified = (sale) => sale.status === "CONFIRMED" && (sale.replaced_by || []).length > 0;
+const statusOf = (sale) =>
+  isModified(sale)
+    ? { label: "Modificata", className: "modified" }
+    : { label: statusLabel(sale.status), className: sale.status.toLowerCase() };
+const saleTitle = (sale) =>
+  sale.number || (sale.exchange ? `Modifica di ${sale.exchange.original_number}` : "Bozza senza numero");
 const methodsOf = (sale) =>
   [...new Set((sale.payments || []).map((payment) => METHOD_LABELS[payment.method] || payment.method))].join(
     " + ",
@@ -211,7 +230,7 @@ function OpenSaleActions({ sale, onChanged }) {
   );
 }
 
-export default function SalesPage({ onStartReturn, canManageOpenSales = false }) {
+export default function SalesPage({ onStartReturn, onResumeSale, onEditSale, canManageOpenSales = false }) {
   const [filters, setFilters] = useState(initialFilters);
   const [sales, setSales] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -544,7 +563,7 @@ export default function SalesPage({ onStartReturn, canManageOpenSales = false })
                     onClick={() => setSelectedId(sale.id === selectedId ? null : sale.id)}
                   >
                     <div>
-                      <strong>{sale.number || "Bozza senza numero"}</strong>
+                      <strong>{saleTitle(sale)}</strong>
                       <span>
                         {sale.customer_name || "Vendita banco"} ·{" "}
                         {dateFormatter.format(new Date(sale.confirmed_at || sale.opened_at))}
@@ -554,9 +573,7 @@ export default function SalesPage({ onStartReturn, canManageOpenSales = false })
                         {methodsOf(sale) ? ` · ${methodsOf(sale)}` : ""}
                       </span>
                     </div>
-                    <span className={`status-pill ${sale.status.toLowerCase()}`}>
-                      {statusLabel(sale.status)}
-                    </span>
+                    <span className={`status-pill ${statusOf(sale).className}`}>{statusOf(sale).label}</span>
                     <strong>{euro.format(Number(sale.final_total_amount))}</strong>
                   </button>
                 ))
@@ -569,7 +586,7 @@ export default function SalesPage({ onStartReturn, canManageOpenSales = false })
             <header>
               <div>
                 <p className="eyebrow">Dettaglio vendita</p>
-                <h3>{selected.number || "Bozza senza numero"}</h3>
+                <h3>{saleTitle(selected)}</h3>
                 <span>{dateFormatter.format(new Date(selected.confirmed_at || selected.opened_at))}</span>
               </div>
               <button
@@ -585,8 +602,8 @@ export default function SalesPage({ onStartReturn, canManageOpenSales = false })
               <div>
                 <dt>Stato</dt>
                 <dd>
-                  <span className={`status-pill ${selected.status.toLowerCase()}`}>
-                    {statusLabel(selected.status)}
+                  <span className={`status-pill ${statusOf(selected).className}`}>
+                    {statusOf(selected).label}
                   </span>
                 </dd>
               </div>
@@ -665,20 +682,63 @@ export default function SalesPage({ onStartReturn, canManageOpenSales = false })
                 </div>
               ))}
             </div>
-            {selected.status === "CONFIRMED" ? (
-              <button
-                type="button"
-                className="primary-action sale-detail-return"
-                onClick={() => onStartReturn?.(selected)}
-              >
-                <RotateCcw size={17} /> Avvia un reso
-              </button>
-            ) : selected.status === "OPEN" && canManageOpenSales ? (
-              <OpenSaleActions
-                key={selected.id}
-                sale={selected}
-                onChanged={() => setReloadKey((value) => value + 1)}
-              />
+            {isModified(selected) ? (
+              (() => {
+                const latest = selected.replaced_by[selected.replaced_by.length - 1];
+                return (
+                  <div className="sale-detail-actions">
+                    <p className="sale-detail-note">
+                      {latest.status === "OPEN"
+                        ? "Questa vendita ha una modifica in corso, non ancora pagata."
+                        : `Questa vendita è stata modificata: la versione aggiornata è ${latest.number}. Per altre modifiche apri quella.`}
+                    </p>
+                    {latest.status === "OPEN" && (
+                      <button
+                        type="button"
+                        className="primary-action"
+                        onClick={() => onResumeSale?.({ id: latest.id })}
+                      >
+                        <PlayCircle size={17} /> Riprendi la modifica
+                      </button>
+                    )}
+                  </div>
+                );
+              })()
+            ) : selected.status === "CONFIRMED" ? (
+              <div className="sale-detail-actions">
+                <button type="button" className="primary-action" onClick={() => onEditSale?.(selected)}>
+                  <PencilLine size={17} /> Modifica vendita
+                </button>
+                <button
+                  type="button"
+                  className="secondary-action sale-detail-return"
+                  onClick={() => onStartReturn?.(selected)}
+                >
+                  <RotateCcw size={17} /> Avvia un reso
+                </button>
+                <p className="sale-detail-note">
+                  Con "Modifica vendita" togli o aggiungi articoli: il gestionale calcola la differenza da
+                  pagare o da lasciare su un buono.
+                </p>
+              </div>
+            ) : selected.status === "OPEN" ? (
+              <div className="sale-detail-actions">
+                {selected.exchange && (
+                  <p className="sale-detail-note">
+                    È la modifica della vendita {selected.exchange.original_number}, non ancora pagata.
+                  </p>
+                )}
+                <button type="button" className="primary-action" onClick={() => onResumeSale?.(selected)}>
+                  <PlayCircle size={17} /> {selected.exchange ? "Riprendi la modifica" : "Riprendi vendita"}
+                </button>
+                {!selected.exchange && canManageOpenSales && (
+                  <OpenSaleActions
+                    key={selected.id}
+                    sale={selected}
+                    onChanged={() => setReloadKey((value) => value + 1)}
+                  />
+                )}
+              </div>
             ) : (
               <p className="sale-detail-note">Un reso richiede una vendita conclusa.</p>
             )}

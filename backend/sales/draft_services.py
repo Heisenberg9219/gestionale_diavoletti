@@ -104,6 +104,10 @@ def regularize_open_sale(*, sale, confirmed_by, reason, payment_method=None):
     come in una conferma normale.
     """
     sale = _open_sale(sale, reason)
+    if sale.exchanged_from_id:
+        raise ValidationError(
+            "Questa è la modifica di un'altra vendita: riprendila per concluderla con il credito del reso."
+        )
     if not sale.lines.exists():
         raise ValidationError("La vendita è vuota: annullala invece di concluderla.")
 

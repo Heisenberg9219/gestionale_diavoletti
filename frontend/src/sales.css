@@ -170,6 +170,22 @@
   background: #fff3d9;
   color: #a56800;
 }
+.status-pill.modified {
+  background: #eef1ff;
+  color: #3b4bb5;
+}
+.sale-detail-actions {
+  display: grid;
+  gap: 10px;
+  margin-top: 14px;
+}
+.sale-detail-actions > button {
+  width: 100%;
+  justify-content: center;
+}
+.sale-detail-actions .sale-detail-note {
+  margin: 0;
+}
 .status-pill.cancelled {
   background: #fff0f2;
   color: #b00019;
