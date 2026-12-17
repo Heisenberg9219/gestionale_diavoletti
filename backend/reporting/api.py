@@ -8,7 +8,8 @@ from rest_framework.views import APIView
 from api.permissions import IsOwner
 from customers.models import Customer
 from inventory.models import StockBalance
-from sales.models import Sale, SaleLine
+from sales.exchange_services import exchange_totals, exchanges_in_period
+from sales.models import Sale, SaleLine, exclude_superseded
 
 
 class OverviewAPIView(APIView):
@@ -19,15 +20,19 @@ class OverviewAPIView(APIView):
     def get(self, request):
         today = timezone.localdate()
         sales = (
-            Sale.objects.filter(
-                status=Sale.Status.CONFIRMED,
-                confirmed_at__date=today,
+            exclude_superseded(
+                Sale.objects.filter(
+                    status=Sale.Status.CONFIRMED,
+                    confirmed_at__date=today,
+                )
             )
             .select_related("customer")
             .order_by("-confirmed_at")
         )
-        revenue = sales.aggregate(value=Sum("final_total_amount"))["value"] or Decimal("0.00")
-        units = SaleLine.objects.filter(sale__in=sales).aggregate(value=Sum("quantity"))["value"] or 0
+        # I cambi del giorno contano solo per la differenza incassata.
+        exchanges = exchange_totals(exchanges_in_period(today, today))
+        revenue = (sales.aggregate(value=Sum("final_total_amount"))["value"] or Decimal("0.00")) + exchanges["charged"]
+        units = (SaleLine.objects.filter(sale__in=sales).aggregate(value=Sum("quantity"))["value"] or 0) + exchanges["units"]
 
         recent_sales = []
         for sale in sales[:5]:

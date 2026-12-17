@@ -901,3 +901,11 @@
   font-size: 14px;
   font-weight: 800;
 }
+.exchange-banner .exchange-difference-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  color: inherit;
+  font-size: inherit;
+}

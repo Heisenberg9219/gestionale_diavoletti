@@ -184,6 +184,24 @@ export default function NewSalePage({
 
   const editing = exchangeCredit?.editOf && sale && exchangeCredit.saleId === sale.id;
 
+  function exchangeDifference() {
+    const total = Number(sale?.final_total_amount || 0);
+    const credit = Number(exchangeCredit.amount);
+    const difference = Math.round((total - credit) * 100) / 100;
+    return (
+      <span className="exchange-difference-row">
+        <b className="exchange-difference">
+          Nuova spesa {euro.format(total)} − credito {euro.format(credit)}:{" "}
+          {difference > 0
+            ? `la cliente paga ${euro.format(difference)}`
+            : difference < 0
+              ? `restano ${euro.format(-difference)} sul buono`
+              : "niente da pagare"}
+        </b>
+      </span>
+    );
+  }
+
   async function cancelEdit() {
     const ok = await askConfirm(
       `Annullare la modifica? La vendita ${exchangeCredit.editOf.number} torna com'era e gli articoli tornano venduti.`,
@@ -985,20 +1003,7 @@ export default function NewSalePage({
               Credito {euro.format(exchangeCredit.amount)} (buono {exchangeCredit.code}): togli o aggiungi
               articoli, al pagamento il credito si applica da solo.
             </span>
-            {(() => {
-              const total = Number(sale.final_total_amount || 0);
-              const difference = Math.round((total - exchangeCredit.amount) * 100) / 100;
-              return (
-                <b className="exchange-difference">
-                  Nuova spesa {euro.format(total)} − credito {euro.format(exchangeCredit.amount)}:{" "}
-                  {difference > 0
-                    ? `la cliente paga ${euro.format(difference)}`
-                    : difference < 0
-                      ? `restano ${euro.format(-difference)} sul buono`
-                      : "niente da pagare"}
-                </b>
-              );
-            })()}
+            {exchangeDifference()}
           </div>
           {!sale.lines?.length && (
             <button type="button" className="secondary-action" onClick={finishAsReturnOnly}>
@@ -1021,6 +1026,7 @@ export default function NewSalePage({
                 : ": aggiungi i nuovi articoli, al pagamento viene applicato da solo."}{" "}
               Se il cambio non si conclude, il buono resta valido: consegnalo al cliente.
             </span>
+            {sale?.lines?.length > 0 && exchangeDifference()}
           </div>
           <button
             type="button"

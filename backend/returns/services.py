@@ -78,8 +78,9 @@ def set_return_line(
         original_sale_line=original_sale_line,
         customer_return__status=CustomerReturn.Status.CONFIRMED,
     ).aggregate(quantity=Sum("quantity"), amount=Sum("total_refund_amount"))
-    returned_quantity = previous_returns["quantity"] or 0
-    returned_amount = previous_returns["amount"] or Decimal("0.00")
+    exchanged_quantity, exchanged_amount = _exchanged(original_sale_line)
+    returned_quantity = (previous_returns["quantity"] or 0) + exchanged_quantity
+    returned_amount = (previous_returns["amount"] or Decimal("0.00")) + exchanged_amount
     remaining_quantity = original_sale_line.quantity - returned_quantity
     if quantity > remaining_quantity:
         raise ValidationError("La quantità supera quella ancora restituibile.")
@@ -108,12 +109,24 @@ def set_return_line(
     return line
 
 
+def _exchanged(original_sale_line):
+    """Pezzi di una riga già riportati con un Cambio (e il loro valore)."""
+    from sales.models import SaleExchangeLine
+
+    totals = SaleExchangeLine.objects.filter(
+        original_sale_line=original_sale_line,
+        direction=SaleExchangeLine.Direction.RETURNED,
+    ).aggregate(quantity=Sum("quantity"), amount=Sum("total_value"))
+    return totals["quantity"] or 0, totals["amount"] or Decimal("0.00")
+
+
 def get_returnable_quantity(*, original_sale_line):
     returned = CustomerReturnLine.objects.filter(
         original_sale_line=original_sale_line,
         customer_return__status=CustomerReturn.Status.CONFIRMED,
     ).aggregate(total=Sum("quantity"))["total"] or 0
-    return original_sale_line.quantity - returned
+    exchanged, _ = _exchanged(original_sale_line)
+    return original_sale_line.quantity - returned - exchanged
 
 
 def _calculate_points_reversal(*, customer_return, refund_total):

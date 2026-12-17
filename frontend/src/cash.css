@@ -161,3 +161,11 @@
     gap: 5px;
   }
 }
+
+/* Parte della vendita pagata con un buono reso: non è un nuovo incasso */
+.cash-credit-note {
+  display: block;
+  color: #8a838b;
+  font-size: 11px;
+  font-weight: 600;
+}

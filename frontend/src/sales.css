@@ -384,3 +384,13 @@
     gap: 16px;
   }
 }
+
+/* Vendita sostituita da una modifica: si vede ma non conta nei totali */
+.amount-superseded {
+  color: #9a949b;
+  text-decoration: line-through;
+}
+.history-summary-note {
+  color: #8a838b;
+  font-size: 12px;
+}
