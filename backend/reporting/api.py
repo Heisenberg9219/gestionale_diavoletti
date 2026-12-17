@@ -8,7 +8,7 @@ from rest_framework.views import APIView
 from api.permissions import IsOwner
 from customers.models import Customer
 from inventory.models import StockBalance
-from sales.models import Sale, SaleLine
+from sales.models import Sale, SaleLine, exclude_superseded
 
 
 class OverviewAPIView(APIView):
@@ -19,9 +19,11 @@ class OverviewAPIView(APIView):
     def get(self, request):
         today = timezone.localdate()
         sales = (
-            Sale.objects.filter(
-                status=Sale.Status.CONFIRMED,
-                confirmed_at__date=today,
+            exclude_superseded(
+                Sale.objects.filter(
+                    status=Sale.Status.CONFIRMED,
+                    confirmed_at__date=today,
+                )
             )
             .select_related("customer")
             .order_by("-confirmed_at")

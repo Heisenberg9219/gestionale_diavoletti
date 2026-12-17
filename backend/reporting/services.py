@@ -10,9 +10,18 @@ from django.utils import timezone
 from inventory.models import InventoryCountLine, StockBalance, VariantInventoryCost
 from promotions.models import SalePromotionAllocation
 from returns.models import CustomerReturn
-from sales.models import Sale, SaleLine
+from sales.models import Sale, SaleLine, exclude_superseded
 
 from .models import ReportSnapshot, ReportWidget
+
+
+def modification_returns_excluded(returns):
+    """I resi fatti dietro le quinte da "Modifica vendita" non sono resi veri:
+    la vendita originale è già esclusa dai conteggi perché sostituita."""
+    return returns.exclude(
+        reason__startswith="Modifica vendita",
+        original_sale__exchanges__status=Sale.Status.CONFIRMED,
+    )
 
 
 def ensure_reporting_access(user):
@@ -38,7 +47,7 @@ def resolve_period(widget, today=None):
 
 
 def _sales_queryset(date_from, date_to, filters):
-    queryset = Sale.objects.filter(status=Sale.Status.CONFIRMED, confirmed_at__date__range=(date_from, date_to))
+    queryset = exclude_superseded(Sale.objects.filter(status=Sale.Status.CONFIRMED, confirmed_at__date__range=(date_from, date_to)))
     if filters.get("channel"):
         queryset = queryset.filter(channel__in=filters["channel"])
     if filters.get("location_ids"):
@@ -59,7 +68,9 @@ def _metric_value(widget, sales, date_from, date_to):
     if widget.metric == ReportWidget.Metric.UNITS:
         return SaleLine.objects.filter(sale__in=sales).aggregate(value=Sum("quantity"))["value"] or 0
     if widget.metric == ReportWidget.Metric.RETURNS:
-        return CustomerReturn.objects.filter(status=CustomerReturn.Status.CONFIRMED, confirmed_at__date__range=(date_from, date_to)).aggregate(value=Sum("total_refund_amount"))["value"] or Decimal("0.00")
+        return modification_returns_excluded(
+            CustomerReturn.objects.filter(status=CustomerReturn.Status.CONFIRMED, confirmed_at__date__range=(date_from, date_to))
+        ).aggregate(value=Sum("total_refund_amount"))["value"] or Decimal("0.00")
     if widget.metric == ReportWidget.Metric.INVENTORY_VALUE:
         return VariantInventoryCost.objects.aggregate(value=Sum("inventory_value"))["value"] or Decimal("0.00")
     if widget.metric == ReportWidget.Metric.INVENTORY_VARIANCE:

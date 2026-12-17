@@ -138,6 +138,16 @@ class SaleNumberSequence(UUIDTimeStampedModel):
     def __str__(self):
         return f"{self.year}: {self.last_number}"
     
+def exclude_superseded(queryset):
+    """Toglie dai conteggi le vendite sostituite da una modifica conclusa.
+
+    La vendita originale resta nello storico ("Modificata"), ma i suoi articoli
+    sono stati resi e riportati nella vendita nuova: contarle entrambe
+    raddoppierebbe incassi e pezzi venduti.
+    """
+    return queryset.exclude(exchanges__status=Sale.Status.CONFIRMED)
+
+
 class Sale(UUIDTimeStampedModel):
     class Status(models.TextChoices):
         OPEN = "OPEN", "Aperta"

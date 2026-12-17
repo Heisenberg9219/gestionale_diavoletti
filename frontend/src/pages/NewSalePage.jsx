@@ -184,6 +184,51 @@ export default function NewSalePage({
 
   const editing = exchangeCredit?.editOf && sale && exchangeCredit.saleId === sale.id;
 
+  // Cambio alla pari: il nuovo articolo costa di più ma si dà allo stesso prezzo
+  // pagato: il totale diventa uguale al credito e la cliente non paga niente.
+  async function evenExchange() {
+    const credit = Number(exchangeCredit.amount);
+    const ok = await askConfirm(
+      `Cambio alla pari: il totale passa da ${euro.format(Number(sale.final_total_amount))} a ${euro.format(credit)} e la cliente non paga niente.`,
+      { confirmLabel: "Alla pari" },
+    );
+    if (!ok) return;
+    try {
+      const updated = await request(`/sales/sales/${sale.id}/set-total/`, {
+        method: "POST",
+        body: JSON.stringify({ final_total_amount: credit.toFixed(2), reason: "Cambio alla pari" }),
+      });
+      setSale(updated);
+      setMessage(`Cambio alla pari: totale ${euro.format(credit)}, coperto dal buono.`);
+    } catch (error) {
+      setMessage(`Impossibile fare il cambio alla pari: ${error.message}`);
+    }
+  }
+
+  function exchangeDifference() {
+    const total = Number(sale?.final_total_amount || 0);
+    const credit = Number(exchangeCredit.amount);
+    const difference = Math.round((total - credit) * 100) / 100;
+    const paid = (sale?.payments || []).length > 0;
+    return (
+      <span className="exchange-difference-row">
+        <b className="exchange-difference">
+          Nuova spesa {euro.format(total)} − credito {euro.format(credit)}:{" "}
+          {difference > 0
+            ? `la cliente paga ${euro.format(difference)}`
+            : difference < 0
+              ? `restano ${euro.format(-difference)} sul buono`
+              : "niente da pagare"}
+        </b>
+        {difference > 0 && !paid && (
+          <button type="button" className="exchange-even" onClick={evenExchange}>
+            Alla pari
+          </button>
+        )}
+      </span>
+    );
+  }
+
   async function cancelEdit() {
     const ok = await askConfirm(
       `Annullare la modifica? La vendita ${exchangeCredit.editOf.number} torna com'era e gli articoli tornano venduti.`,
@@ -985,20 +1030,7 @@ export default function NewSalePage({
               Credito {euro.format(exchangeCredit.amount)} (buono {exchangeCredit.code}): togli o aggiungi
               articoli, al pagamento il credito si applica da solo.
             </span>
-            {(() => {
-              const total = Number(sale.final_total_amount || 0);
-              const difference = Math.round((total - exchangeCredit.amount) * 100) / 100;
-              return (
-                <b className="exchange-difference">
-                  Nuova spesa {euro.format(total)} − credito {euro.format(exchangeCredit.amount)}:{" "}
-                  {difference > 0
-                    ? `la cliente paga ${euro.format(difference)}`
-                    : difference < 0
-                      ? `restano ${euro.format(-difference)} sul buono`
-                      : "niente da pagare"}
-                </b>
-              );
-            })()}
+            {exchangeDifference()}
           </div>
           {!sale.lines?.length && (
             <button type="button" className="secondary-action" onClick={finishAsReturnOnly}>
@@ -1021,6 +1053,7 @@ export default function NewSalePage({
                 : ": aggiungi i nuovi articoli, al pagamento viene applicato da solo."}{" "}
               Se il cambio non si conclude, il buono resta valido: consegnalo al cliente.
             </span>
+            {sale?.lines?.length > 0 && exchangeDifference()}
           </div>
           <button
             type="button"

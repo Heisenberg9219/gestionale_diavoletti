@@ -103,7 +103,8 @@ class SaleViewSet(viewsets.ModelViewSet):
         for sale in sales:
             common = (
                 sale.number, (sale.confirmed_at or sale.opened_at).strftime("%d/%m/%Y %H:%M"),
-                sale.get_status_display(), sale.get_channel_display(), sale.location.name,
+                "Modificata" if any(item.status == Sale.Status.CONFIRMED for item in sale.exchanges.all()) else sale.get_status_display(),
+                sale.get_channel_display(), sale.location.name,
                 sale.cash_session.cash_register.name if sale.cash_session_id else "",
                 sale.customer.full_name if sale.customer else "Vendita banco",
             )

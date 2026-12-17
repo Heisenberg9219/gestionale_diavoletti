@@ -178,6 +178,12 @@ export default function CashPage({ onNavigate }) {
             const cashCount = sales.filter((sale) => methodsOf(sale).has("CASH")).length;
             const cardCount = sales.filter((sale) => methodsOf(sale).has("CARD")).length;
             const shown = sales.filter((sale) => salesFilter === "ALL" || methodsOf(sale).has(salesFilter));
+            // Importo davvero incassato: il buono reso è credito già pagato in passato.
+            const creditUsed = (sale) =>
+              (sale.payments || [])
+                .filter((payment) => payment.method === "STORE_CREDIT")
+                .reduce((sum, payment) => sum + Number(payment.amount || 0), 0);
+            const moneyIn = (sale) => Number(sale.final_total_amount || 0) - creditUsed(sale);
             const methodLabel = (sale) =>
               [...methodsOf(sale)]
                 .map(
@@ -258,7 +264,7 @@ export default function CashPage({ onNavigate }) {
                               <th>Scontrino</th>
                               <th>Cliente</th>
                               <th>Metodo</th>
-                              <th className="num">Importo</th>
+                              <th className="num">Incassato</th>
                             </tr>
                           </thead>
                           <tbody>
@@ -272,10 +278,20 @@ export default function CashPage({ onNavigate }) {
                                 </td>
                                 <td>
                                   <b>{sale.number}</b>
+                                  {(sale.replaced_by || []).some((item) => item.status === "CONFIRMED") && (
+                                    <small className="cash-credit-note">Modificata</small>
+                                  )}
                                 </td>
                                 <td>{sale.customer_name || "Vendita banco"}</td>
                                 <td>{methodLabel(sale)}</td>
-                                <td className="num">{euro.format(Number(sale.final_total_amount || 0))}</td>
+                                <td className="num">
+                                  {euro.format(moneyIn(sale))}
+                                  {creditUsed(sale) > 0 && (
+                                    <small className="cash-credit-note">
+                                      + {euro.format(creditUsed(sale))} buono reso
+                                    </small>
+                                  )}
+                                </td>
                               </tr>
                             ))}
                           </tbody>

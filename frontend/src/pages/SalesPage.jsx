@@ -92,6 +92,10 @@ const statusLabel = (status) =>
   status === "CONFIRMED" ? "Conclusa" : status === "CANCELLED" ? "Annullata" : "Aperta";
 // Una vendita conclusa poi modificata resta nello storico, segnata come "Modificata".
 const isModified = (sale) => sale.status === "CONFIRMED" && (sale.replaced_by || []).length > 0;
+// Sostituita da una modifica già pagata: resta visibile ma non si conta nei totali,
+// perché i suoi articoli sono già nella vendita nuova.
+const isSuperseded = (sale) =>
+  sale.status === "CONFIRMED" && (sale.replaced_by || []).some((item) => item.status === "CONFIRMED");
 const statusOf = (sale) =>
   isModified(sale)
     ? { label: "Modificata", className: "modified" }
@@ -306,7 +310,8 @@ export default function SalesPage({ onStartReturn, onResumeSale, onEditSale, can
     return () => window.removeEventListener("keydown", onKey);
   }, [selectedId, periodOpen]);
   const selected = sales.find((sale) => sale.id === selectedId) || null;
-  const confirmed = sales.filter((sale) => sale.status === "CONFIRMED");
+  const confirmed = sales.filter((sale) => sale.status === "CONFIRMED" && !isSuperseded(sale));
+  const supersededCount = sales.filter(isSuperseded).length;
   const confirmedTotal = confirmed.reduce((sum, sale) => sum + Number(sale.final_total_amount || 0), 0);
   const activeQuick = QUICK_PERIODS.find(([preset]) => {
     const [from, to] = periodRange(preset);
@@ -401,6 +406,12 @@ export default function SalesPage({ onStartReturn, onResumeSale, onEditSale, can
           <span className="history-summary">
             <b>{confirmed.length}</b> {confirmed.length === 1 ? "vendita conclusa" : "vendite concluse"} ·{" "}
             <b>{euro.format(confirmedTotal)}</b>
+            {supersededCount > 0 && (
+              <small className="history-summary-note">
+                {" "}
+                · {supersededCount === 1 ? "1 modificata esclusa" : `${supersededCount} modificate escluse`}
+              </small>
+            )}
           </span>
         )}
       </div>
@@ -574,7 +585,16 @@ export default function SalesPage({ onStartReturn, onResumeSale, onEditSale, can
                       </span>
                     </div>
                     <span className={`status-pill ${statusOf(sale).className}`}>{statusOf(sale).label}</span>
-                    <strong>{euro.format(Number(sale.final_total_amount))}</strong>
+                    <strong
+                      className={isSuperseded(sale) ? "amount-superseded" : undefined}
+                      title={
+                        isSuperseded(sale)
+                          ? "Sostituita dalla vendita modificata: non conta nei totali"
+                          : undefined
+                      }
+                    >
+                      {euro.format(Number(sale.final_total_amount))}
+                    </strong>
                   </button>
                 ))
               }

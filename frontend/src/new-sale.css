@@ -901,3 +901,26 @@
   font-size: 14px;
   font-weight: 800;
 }
+.exchange-banner .exchange-difference-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  color: inherit;
+  font-size: inherit;
+}
+.exchange-banner .exchange-even {
+  height: 30px;
+  padding: 0 12px;
+  border: 1px solid #f3c6cc;
+  border-radius: 8px;
+  background: #fff;
+  color: #b3122d;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 800;
+  cursor: pointer;
+}
+.exchange-banner .exchange-even:hover {
+  background: #ffe9ec;
+}
