@@ -111,7 +111,6 @@ def other_cash_income_total(cash_session):
     return contributions + vouchers
 
 
-@transaction.atomic
 def expected_cash_for_session(cash_session):
     """Contante atteso nel cassetto: fondo iniziale, vendite confermate in contanti e altri incassi."""
     cash_sales = SalePayment.objects.filter(
@@ -130,6 +129,7 @@ def expected_cash_for_session(cash_session):
     )
 
 
+@transaction.atomic
 def close_cash_session(
     *,
     cash_session,
