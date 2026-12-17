@@ -184,32 +184,10 @@ export default function NewSalePage({
 
   const editing = exchangeCredit?.editOf && sale && exchangeCredit.saleId === sale.id;
 
-  // Cambio alla pari: il nuovo articolo costa di più ma si dà allo stesso prezzo
-  // pagato: il totale diventa uguale al credito e la cliente non paga niente.
-  async function evenExchange() {
-    const credit = Number(exchangeCredit.amount);
-    const ok = await askConfirm(
-      `Cambio alla pari: il totale passa da ${euro.format(Number(sale.final_total_amount))} a ${euro.format(credit)} e la cliente non paga niente.`,
-      { confirmLabel: "Alla pari" },
-    );
-    if (!ok) return;
-    try {
-      const updated = await request(`/sales/sales/${sale.id}/set-total/`, {
-        method: "POST",
-        body: JSON.stringify({ final_total_amount: credit.toFixed(2), reason: "Cambio alla pari" }),
-      });
-      setSale(updated);
-      setMessage(`Cambio alla pari: totale ${euro.format(credit)}, coperto dal buono.`);
-    } catch (error) {
-      setMessage(`Impossibile fare il cambio alla pari: ${error.message}`);
-    }
-  }
-
   function exchangeDifference() {
     const total = Number(sale?.final_total_amount || 0);
     const credit = Number(exchangeCredit.amount);
     const difference = Math.round((total - credit) * 100) / 100;
-    const paid = (sale?.payments || []).length > 0;
     return (
       <span className="exchange-difference-row">
         <b className="exchange-difference">
@@ -220,11 +198,6 @@ export default function NewSalePage({
               ? `restano ${euro.format(-difference)} sul buono`
               : "niente da pagare"}
         </b>
-        {difference > 0 && !paid && (
-          <button type="button" className="exchange-even" onClick={evenExchange}>
-            Alla pari
-          </button>
-        )}
       </span>
     );
   }

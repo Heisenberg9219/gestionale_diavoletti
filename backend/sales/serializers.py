@@ -2,7 +2,7 @@ from decimal import Decimal
 from rest_framework import serializers
 
 from api.visibility import OwnerOnlyFieldsMixin
-from .models import CashRegister, CashSession, Sale, SaleLine, SalePayment
+from .models import CashRegister, CashSession, Sale, SaleExchange, SaleExchangeLine, SaleLine, SalePayment
 
 
 class CashRegisterSerializer(serializers.ModelSerializer):
@@ -26,6 +26,14 @@ class CashSessionSerializer(serializers.ModelSerializer):
                 .order_by().values("method").annotate(total=Sum("amount"))
                 .values_list("method", "total")
             )
+            # Differenze incassate con un Cambio nella stessa cassa.
+            for method, total in (
+                SaleExchange.objects.filter(cash_session=session, charged_amount__gt=0)
+                .order_by().values("payment_method").annotate(total=Sum("charged_amount"))
+                .values_list("payment_method", "total")
+            ):
+                totals = self._session_payment_totals[session.pk]
+                totals[method] = totals.get(method, Decimal("0.00")) + total
         return self._session_payment_totals[session.pk]
 
     def get_cash_payments_total(self, session):
@@ -67,6 +75,10 @@ class SaleSerializer(OwnerOnlyFieldsMixin, serializers.ModelSerializer):
 
     exchange = serializers.SerializerMethodField()
     replaced_by = serializers.SerializerMethodField()
+    item_exchanges = serializers.SerializerMethodField()
+
+    def get_item_exchanges(self, sale):
+        return SaleExchangeSerializer(sale.item_exchanges.all(), many=True).data
 
     def get_exchange(self, sale):
         if not sale.exchanged_from_id:
@@ -148,3 +160,55 @@ class ReleaseGiftItemCommandSerializer(serializers.Serializer):
     quantity = serializers.IntegerField(min_value=1)
     previous_quantity = serializers.IntegerField(min_value=0)
     release_item = serializers.UUIDField(required=False)
+
+
+class SaleExchangeLineSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = SaleExchangeLine
+        fields = ("id", "direction", "variant", "quantity", "total_value", "list_unit_price",
+                  "sku_snapshot", "product_name_snapshot", "color_snapshot", "size_snapshot")
+
+
+class SaleExchangeSerializer(serializers.ModelSerializer):
+    lines = SaleExchangeLineSerializer(many=True, read_only=True)
+    sale_number = serializers.CharField(source="sale.number", read_only=True)
+    customer_name = serializers.SerializerMethodField()
+    voucher_code = serializers.CharField(source="voucher.code", read_only=True, default=None)
+    created_by_name = serializers.SerializerMethodField()
+
+    def get_customer_name(self, exchange):
+        customer = exchange.sale.customer
+        return customer.full_name if customer else ""
+
+    def get_created_by_name(self, exchange):
+        user = exchange.created_by
+        return (user.get_full_name() or user.email) if user else ""
+
+    class Meta:
+        model = SaleExchange
+        fields = ("id", "sale", "sale_number", "customer_name", "cash_session", "occurred_at", "returned_value",
+                  "new_value", "difference", "outcome", "charged_amount", "payment_method", "voucher",
+                  "voucher_code", "voucher_amount", "notes", "created_by_name", "lines")
+
+
+class ExchangeChoiceSerializer(serializers.Serializer):
+    key = serializers.CharField()
+    quantity = serializers.IntegerField(min_value=0)
+
+
+class ExchangeNewItemSerializer(serializers.Serializer):
+    variant = serializers.UUIDField()
+    quantity = serializers.IntegerField(min_value=0)
+
+
+class ExchangePreviewSerializer(serializers.Serializer):
+    returned = ExchangeChoiceSerializer(many=True)
+    new = ExchangeNewItemSerializer(many=True, required=False, default=list)
+
+
+class ExchangeCommandSerializer(ExchangePreviewSerializer):
+    cash_session = serializers.UUIDField()
+    charged_amount = serializers.DecimalField(max_digits=12, decimal_places=2, required=False, allow_null=True)
+    payment_method = serializers.ChoiceField(choices=SaleExchange.PaymentMethod.choices, required=False, allow_blank=True, default="")
+    voucher_amount = serializers.DecimalField(max_digits=12, decimal_places=2, required=False, allow_null=True)
+    notes = serializers.CharField(required=False, allow_blank=True, default="")

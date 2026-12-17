@@ -482,15 +482,7 @@ export default function DashboardPage({ user, onLogout }) {
                 setSaleAction({ type: "resume", sale });
                 setActive("Nuova vendita");
               }}
-              onEditSale={(sale) => {
-                setExchangeCredit(null);
-                setSaleAction({ type: "edit", sale });
-                setActive("Nuova vendita");
-              }}
-              onStartReturn={(sale) => {
-                setReturnSale(sale);
-                setActive("Resi");
-              }}
+              onNavigate={setActive}
             />
           ) : active === "Cassa" ? (
             <CashPage onNavigate={setActive} />

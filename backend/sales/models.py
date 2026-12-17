@@ -563,3 +563,86 @@ class SalePayment(UUIDTimeStampedModel):
 
     def __str__(self):
         return f"{self.sale} - {self.method}: {self.amount}"
+
+
+class SaleExchange(UUIDTimeStampedModel):
+    """Cambio fatto sulla vendita originale.
+
+    La vendita resta nel suo giorno con il suo importo; qui si registra cosa
+    la cliente ha riportato, cosa ha preso e come si è chiusa la differenza:
+    incassata (anche con un importo scelto), alla pari o con un buono.
+    """
+
+    class Outcome(models.TextChoices):
+        CHARGE = "CHARGE", "Differenza incassata"
+        EVEN = "EVEN", "Alla pari"
+        VOUCHER = "VOUCHER", "Buono"
+
+    class PaymentMethod(models.TextChoices):
+        CASH = "CASH", "Contanti"
+        CARD = "CARD", "Carta"
+
+    sale = models.ForeignKey("Sale", on_delete=models.PROTECT, related_name="item_exchanges")
+    cash_session = models.ForeignKey("CashSession", on_delete=models.PROTECT, related_name="item_exchanges")
+    location = models.ForeignKey("core.Location", on_delete=models.PROTECT, related_name="sale_exchanges")
+    occurred_at = models.DateTimeField(default=timezone.now)
+    returned_value = models.DecimalField(max_digits=12, decimal_places=2)
+    new_value = models.DecimalField(max_digits=12, decimal_places=2)
+    difference = models.DecimalField(max_digits=12, decimal_places=2)
+    outcome = models.CharField(max_length=16, choices=Outcome.choices)
+    charged_amount = models.DecimalField(max_digits=12, decimal_places=2, default=Decimal("0.00"))
+    payment_method = models.CharField(max_length=8, choices=PaymentMethod.choices, blank=True)
+    voucher = models.ForeignKey(
+        "vouchers.Voucher", on_delete=models.PROTECT, null=True, blank=True, related_name="sale_exchanges"
+    )
+    voucher_amount = models.DecimalField(max_digits=12, decimal_places=2, default=Decimal("0.00"))
+    returned_cost = models.DecimalField(max_digits=12, decimal_places=2, default=Decimal("0.00"))
+    new_cost = models.DecimalField(max_digits=12, decimal_places=2, default=Decimal("0.00"))
+    notes = models.TextField(blank=True)
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="sale_exchanges"
+    )
+
+    class Meta:
+        ordering = ("occurred_at", "id")
+        constraints = [
+            models.CheckConstraint(
+                condition=Q(charged_amount__gte=0) & Q(voucher_amount__gte=0) & Q(returned_value__gte=0) & Q(new_value__gte=0),
+                name="sales_exchange_amounts_non_negative",
+            ),
+        ]
+
+    def __str__(self):
+        return f"Cambio su {self.sale.number} del {self.occurred_at:%d/%m/%Y}"
+
+
+class SaleExchangeLine(UUIDTimeStampedModel):
+    class Direction(models.TextChoices):
+        RETURNED = "RETURNED", "Riportato"
+        NEW = "NEW", "Nuovo"
+
+    exchange = models.ForeignKey(SaleExchange, on_delete=models.CASCADE, related_name="lines")
+    direction = models.CharField(max_length=8, choices=Direction.choices)
+    variant = models.ForeignKey("catalog.ProductVariant", on_delete=models.PROTECT, related_name="sale_exchange_lines")
+    quantity = models.PositiveIntegerField()
+    # Valore della riga: per un capo riportato quanto era stato pagato, per un
+    # capo nuovo quanto vale dopo il cambio (serve per un eventuale altro cambio).
+    total_value = models.DecimalField(max_digits=12, decimal_places=2)
+    list_unit_price = models.DecimalField(max_digits=12, decimal_places=2, null=True, blank=True)
+    unit_cost = models.DecimalField(max_digits=12, decimal_places=4, default=Decimal("0.0000"))
+    original_sale_line = models.ForeignKey(
+        "SaleLine", on_delete=models.PROTECT, null=True, blank=True, related_name="exchange_returns"
+    )
+    source_line = models.ForeignKey(
+        "self", on_delete=models.PROTECT, null=True, blank=True, related_name="returned_by"
+    )
+    sku_snapshot = models.CharField(max_length=64)
+    product_name_snapshot = models.CharField(max_length=160)
+    color_snapshot = models.CharField(max_length=120, blank=True)
+    size_snapshot = models.CharField(max_length=32, blank=True)
+
+    class Meta:
+        ordering = ("created_at", "id")
+        constraints = [
+            models.CheckConstraint(condition=Q(quantity__gt=0) & Q(total_value__gte=0), name="sales_exchange_line_positive"),
+        ]

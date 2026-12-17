@@ -10,6 +10,7 @@ from django.utils import timezone
 from inventory.models import InventoryCountLine, StockBalance, VariantInventoryCost
 from promotions.models import SalePromotionAllocation
 from returns.models import CustomerReturn
+from sales.exchange_services import exchange_totals, exchanges_in_period
 from sales.models import Sale, SaleLine, exclude_superseded
 
 from .models import ReportSnapshot, ReportWidget
@@ -55,22 +56,37 @@ def _sales_queryset(date_from, date_to, filters):
     return queryset
 
 
+def _exchanges(date_from, date_to, filters):
+    """Cambi del periodo: contano solo la differenza, nel giorno del cambio.
+    Si fanno al banco, quindi non rientrano nei filtri per altri canali."""
+    channels = filters.get("channel")
+    queryset = exchanges_in_period(date_from, date_to, filters.get("location_ids"))
+    if channels and "POS" not in channels:
+        queryset = queryset.none()
+    return exchange_totals(queryset)
+
+
 def _metric_value(widget, sales, date_from, date_to):
     if widget.metric == ReportWidget.Metric.SALES:
         return sales.count()
     if widget.metric == ReportWidget.Metric.REVENUE:
-        return sales.aggregate(value=Sum("final_total_amount"))["value"] or Decimal("0.00")
+        revenue = sales.aggregate(value=Sum("final_total_amount"))["value"] or Decimal("0.00")
+        return revenue + _exchanges(date_from, date_to, widget.filters)["charged"]
     if widget.metric == ReportWidget.Metric.DISCOUNTS:
         return sales.aggregate(value=Sum("discount_amount"))["value"] or Decimal("0.00")
     if widget.metric == ReportWidget.Metric.GROSS_MARGIN:
         totals = sales.aggregate(revenue=Sum("final_total_amount"), cost=Sum("total_cost_amount"))
-        return (totals["revenue"] or Decimal("0.00")) - (totals["cost"] or Decimal("0.00"))
+        margin = (totals["revenue"] or Decimal("0.00")) - (totals["cost"] or Decimal("0.00"))
+        return margin + _exchanges(date_from, date_to, widget.filters)["margin"]
     if widget.metric == ReportWidget.Metric.UNITS:
-        return SaleLine.objects.filter(sale__in=sales).aggregate(value=Sum("quantity"))["value"] or 0
+        units = SaleLine.objects.filter(sale__in=sales).aggregate(value=Sum("quantity"))["value"] or 0
+        return units + _exchanges(date_from, date_to, widget.filters)["units"]
     if widget.metric == ReportWidget.Metric.RETURNS:
-        return modification_returns_excluded(
+        refunds = modification_returns_excluded(
             CustomerReturn.objects.filter(status=CustomerReturn.Status.CONFIRMED, confirmed_at__date__range=(date_from, date_to))
         ).aggregate(value=Sum("total_refund_amount"))["value"] or Decimal("0.00")
+        # Un cambio verso un capo più economico genera un buono: conta come reso.
+        return refunds + _exchanges(date_from, date_to, {})["vouchers"]
     if widget.metric == ReportWidget.Metric.INVENTORY_VALUE:
         return VariantInventoryCost.objects.aggregate(value=Sum("inventory_value"))["value"] or Decimal("0.00")
     if widget.metric == ReportWidget.Metric.INVENTORY_VARIANCE:
@@ -100,8 +116,13 @@ def calculate_widget(widget, today=None):
     result = {"value": str(value), "date_from": str(date_from), "date_to": str(date_to), "series": []}
     if widget.group_by in (ReportWidget.GroupBy.DAY, ReportWidget.GroupBy.WEEK, ReportWidget.GroupBy.MONTH):
         trunc = {ReportWidget.GroupBy.DAY: TruncDay, ReportWidget.GroupBy.WEEK: TruncWeek, ReportWidget.GroupBy.MONTH: TruncMonth}[widget.group_by]
-        grouped = sales.annotate(bucket=trunc("confirmed_at")).values("bucket").annotate(value=Sum("final_total_amount")).order_by("bucket")
-        result["series"] = [{"label": row["bucket"].date().isoformat(), "value": str(row["value"])} for row in grouped]
+        buckets = {}
+        for row in sales.annotate(bucket=trunc("confirmed_at")).values("bucket").annotate(value=Sum("final_total_amount")):
+            buckets[row["bucket"].date()] = buckets.get(row["bucket"].date(), Decimal("0.00")) + row["value"]
+        exchanges = exchanges_in_period(date_from, date_to, widget.filters.get("location_ids")).filter(charged_amount__gt=0)
+        for row in exchanges.annotate(bucket=trunc("occurred_at")).values("bucket").annotate(value=Sum("charged_amount")):
+            buckets[row["bucket"].date()] = buckets.get(row["bucket"].date(), Decimal("0.00")) + row["value"]
+        result["series"] = [{"label": day.isoformat(), "value": str(value)} for day, value in sorted(buckets.items())]
     elif widget.group_by == ReportWidget.GroupBy.CHANNEL:
         grouped = sales.values("channel").annotate(value=Sum("final_total_amount")).order_by("channel")
         result["series"] = [{"label": row["channel"], "value": str(row["value"])} for row in grouped]

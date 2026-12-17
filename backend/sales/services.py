@@ -111,7 +111,6 @@ def other_cash_income_total(cash_session):
     return contributions + vouchers
 
 
-@transaction.atomic
 def expected_cash_for_session(cash_session):
     """Contante atteso nel cassetto: fondo iniziale, vendite confermate in contanti e altri incassi."""
     cash_sales = SalePayment.objects.filter(
@@ -120,9 +119,17 @@ def expected_cash_for_session(cash_session):
         method=SalePayment.Method.CASH,
     ).aggregate(total=Sum("amount"))["total"] or Decimal("0.00")
 
+    from .models import SaleExchange
+
+    exchange_cash = SaleExchange.objects.filter(
+        cash_session=cash_session,
+        payment_method=SaleExchange.PaymentMethod.CASH,
+    ).aggregate(total=Sum("charged_amount"))["total"] or Decimal("0.00")
+
     return (
         cash_session.opening_cash_amount
         + cash_sales
+        + exchange_cash
         + other_cash_income_total(cash_session)
     ).quantize(
         Decimal("0.01"),
@@ -130,6 +137,7 @@ def expected_cash_for_session(cash_session):
     )
 
 
+@transaction.atomic
 def close_cash_session(
     *,
     cash_session,
@@ -819,6 +827,41 @@ def add_sale_payment(
         created_by=created_by,
     )
 
+def consume_stock_for_sale(*, variant, location, quantity, label, occurred_at, source_type, source_id, reference_number, created_by):
+    """Scarica un articolo venduto: se in negozio non basta, lo trasferisce
+    prima dagli altri magazzini. Va chiamata dentro una transazione."""
+    balances = list(StockBalance.objects.select_for_update(of=("self",)).filter(
+        variant=variant,
+    ).order_by("pk"))
+    available = sum(balance.quantity_on_hand for balance in balances)
+    if quantity > available:
+        raise ValidationError(f"Giacenza insufficiente per {label}: disponibili {available}, richiesti {quantity}.")
+    local = next((balance.quantity_on_hand for balance in balances if balance.location_id == location.pk), 0)
+    missing = max(0, quantity - local)
+    for balance in balances:
+        if missing == 0:
+            break
+        if balance.location_id == location.pk or balance.quantity_on_hand <= 0:
+            continue
+        moved = min(missing, balance.quantity_on_hand)
+        transfer_stock(variant=variant, source_location=balance.location,
+            destination_location=location, quantity=moved,
+            occurred_at=occurred_at, reference_number=reference_number,
+            notes="Trasferimento per vendita alla cassa", created_by=created_by)
+        missing -= moved
+    return post_stock_movement(
+        variant=variant,
+        location=location,
+        movement_type=StockMovement.Type.SALE,
+        quantity_delta=-quantity,
+        occurred_at=occurred_at,
+        source_type=source_type,
+        source_id=source_id,
+        reference_number=reference_number,
+        created_by=created_by,
+    )
+
+
 @transaction.atomic
 def confirm_sale(
     *,
@@ -909,30 +952,11 @@ def confirm_sale(
     )
 
     for line in lines:
-        balances = list(StockBalance.objects.select_for_update(of=("self",)).filter(
-            variant=line.variant,
-        ).order_by("pk"))
-        available = sum(balance.quantity_on_hand for balance in balances)
-        if line.quantity > available:
-            raise ValidationError(f"Giacenza insufficiente per {line.sku_snapshot}: disponibili {available}, richiesti {line.quantity}.")
-        local = next((balance.quantity_on_hand for balance in balances if balance.location_id == sale.location_id), 0)
-        missing = max(0, line.quantity - local)
-        for balance in balances:
-            if missing == 0:
-                break
-            if balance.location_id == sale.location_id or balance.quantity_on_hand <= 0:
-                continue
-            quantity = min(missing, balance.quantity_on_hand)
-            transfer_stock(variant=line.variant, source_location=balance.location,
-                destination_location=sale.location, quantity=quantity,
-                occurred_at=confirmed_at, reference_number=sale_number,
-                notes="Trasferimento per vendita alla cassa", created_by=confirmed_by)
-            missing -= quantity
-        movement = post_stock_movement(
+        movement = consume_stock_for_sale(
             variant=line.variant,
             location=sale.location,
-            movement_type=StockMovement.Type.SALE,
-            quantity_delta=-line.quantity,
+            quantity=line.quantity,
+            label=line.sku_snapshot,
             occurred_at=confirmed_at,
             source_type="sales.Sale",
             source_id=sale.id,

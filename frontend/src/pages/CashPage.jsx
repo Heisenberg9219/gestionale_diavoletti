@@ -60,12 +60,39 @@ export default function CashPage({ onNavigate }) {
       return;
     }
     const day = session.opened_at.slice(0, 10);
-    request(
-      `/sales/sales/?status=CONFIRMED&cash_register=${session.cash_register}&date_from=${day}&page_size=200`,
-    )
-      .then((payload) =>
-        setSessionSales(collection(payload).filter((sale) => sale.cash_session === session.id)),
-      )
+    Promise.all([
+      request(
+        `/sales/sales/?status=CONFIRMED&cash_register=${session.cash_register}&date_from=${day}&page_size=200`,
+      ),
+      // I cambi fatti in questa cassa: entra solo la differenza scelta.
+      request(`/sales/exchanges/?cash_session=${session.id}&page_size=200`).catch(() => []),
+    ])
+      .then(([payload, exchanges]) => {
+        const sales = collection(payload).filter((sale) => sale.cash_session === session.id);
+        const exchangeRows = collection(exchanges).map((exchange) => ({
+          id: exchange.id,
+          isExchange: true,
+          number: `Cambio · ${exchange.sale_number}`,
+          customer_name: exchange.customer_name,
+          confirmed_at: exchange.occurred_at,
+          final_total_amount: exchange.charged_amount,
+          payments:
+            Number(exchange.charged_amount) > 0
+              ? [{ method: exchange.payment_method, amount: exchange.charged_amount }]
+              : [],
+          outcomeLabel:
+            exchange.outcome === "VOUCHER"
+              ? `Buono ${Number(exchange.voucher_amount).toFixed(2).replace(".", ",")} €`
+              : exchange.outcome === "EVEN"
+                ? "Alla pari"
+                : "",
+        }));
+        setSessionSales(
+          [...sales, ...exchangeRows].sort(
+            (a, b) => new Date(b.confirmed_at || b.opened_at) - new Date(a.confirmed_at || a.opened_at),
+          ),
+        );
+      })
       .catch(() => setSessionSales([]));
   }, [session]);
 
@@ -283,7 +310,7 @@ export default function CashPage({ onNavigate }) {
                                   )}
                                 </td>
                                 <td>{sale.customer_name || "Vendita banco"}</td>
-                                <td>{methodLabel(sale)}</td>
+                                <td>{sale.outcomeLabel || methodLabel(sale)}</td>
                                 <td className="num">
                                   {euro.format(moneyIn(sale))}
                                   {creditUsed(sale) > 0 && (

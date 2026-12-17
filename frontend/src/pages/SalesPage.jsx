@@ -4,9 +4,8 @@ import {
   ChevronDown,
   Download,
   Filter,
-  PencilLine,
+  ArrowRightLeft,
   PlayCircle,
-  RotateCcw,
   Search,
   ShoppingBag,
   X,
@@ -14,6 +13,7 @@ import {
 import { downloadFile, request } from "../api";
 import { askConfirm, askText } from "../components/Dialogs";
 import PaginatedRows from "../components/PaginatedRows";
+import SaleExchangePanel from "../components/SaleExchangePanel";
 import { notify } from "../components/Toasts";
 import "../sales.css";
 
@@ -100,6 +100,22 @@ const statusOf = (sale) =>
   isModified(sale)
     ? { label: "Modificata", className: "modified" }
     : { label: statusLabel(sale.status), className: sale.status.toLowerCase() };
+const exchangeItems = (exchange, direction) =>
+  exchange.lines
+    .filter((line) => line.direction === direction)
+    .map(
+      (line) =>
+        `${line.quantity > 1 ? `${line.quantity}× ` : ""}${line.product_name_snapshot}${line.size_snapshot ? ` ${line.size_snapshot}` : ""}`,
+    )
+    .join(", ");
+const exchangeSummary = (exchange) =>
+  `${exchangeItems(exchange, "RETURNED")} → ${exchangeItems(exchange, "NEW") || "nessun capo"}`;
+const exchangeOutcome = (exchange) =>
+  exchange.outcome === "CHARGE"
+    ? `+${euro.format(Number(exchange.charged_amount))} ${exchange.payment_method === "CARD" ? "carta" : "contanti"}`
+    : exchange.outcome === "VOUCHER"
+      ? `buono ${euro.format(Number(exchange.voucher_amount))}${exchange.voucher_code ? ` (${exchange.voucher_code})` : ""}`
+      : "alla pari";
 const saleTitle = (sale) =>
   sale.number || (sale.exchange ? `Modifica di ${sale.exchange.original_number}` : "Bozza senza numero");
 const methodsOf = (sale) =>
@@ -234,7 +250,7 @@ function OpenSaleActions({ sale, onChanged }) {
   );
 }
 
-export default function SalesPage({ onStartReturn, onResumeSale, onEditSale, canManageOpenSales = false }) {
+export default function SalesPage({ onResumeSale, onNavigate, canManageOpenSales = false }) {
   const [filters, setFilters] = useState(initialFilters);
   const [sales, setSales] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -244,6 +260,8 @@ export default function SalesPage({ onStartReturn, onResumeSale, onEditSale, can
   const [periodDraft, setPeriodDraft] = useState({ dateFrom: "", dateTo: "", preset: "" });
   const [selectedId, setSelectedId] = useState(null);
   const [reloadKey, setReloadKey] = useState(0);
+  const [exchangeSale, setExchangeSale] = useState(null);
+  const [periodExchanges, setPeriodExchanges] = useState([]);
   const [options, setOptions] = useState({
     brands: [],
     categories: [],
@@ -283,6 +301,15 @@ export default function SalesPage({ onStartReturn, onResumeSale, onEditSale, can
       .catch(() => setError("Non è stato possibile caricare lo storico vendite."))
       .finally(() => setLoading(false));
   }, [query, reloadKey]);
+  // Cambi del periodo: nei totali conta solo la differenza incassata, nel giorno del cambio.
+  useEffect(() => {
+    const params = new URLSearchParams({ page_size: "200" });
+    if (filters.dateFrom) params.set("date_from", filters.dateFrom);
+    if (filters.dateTo) params.set("date_to", filters.dateTo);
+    request(`/sales/exchanges/?${params}`)
+      .then((payload) => setPeriodExchanges(listItems(payload)))
+      .catch(() => setPeriodExchanges([]));
+  }, [filters.dateFrom, filters.dateTo, reloadKey]);
   useEffect(() => {
     Promise.all([
       request("/catalog/brands/?active=true"),
@@ -312,6 +339,10 @@ export default function SalesPage({ onStartReturn, onResumeSale, onEditSale, can
   const selected = sales.find((sale) => sale.id === selectedId) || null;
   const confirmed = sales.filter((sale) => sale.status === "CONFIRMED" && !isSuperseded(sale));
   const supersededCount = sales.filter(isSuperseded).length;
+  const exchangesCharged = periodExchanges.reduce(
+    (sum, exchange) => sum + Number(exchange.charged_amount || 0),
+    0,
+  );
   const confirmedTotal = confirmed.reduce((sum, sale) => sum + Number(sale.final_total_amount || 0), 0);
   const activeQuick = QUICK_PERIODS.find(([preset]) => {
     const [from, to] = periodRange(preset);
@@ -406,6 +437,13 @@ export default function SalesPage({ onStartReturn, onResumeSale, onEditSale, can
           <span className="history-summary">
             <b>{confirmed.length}</b> {confirmed.length === 1 ? "vendita conclusa" : "vendite concluse"} ·{" "}
             <b>{euro.format(confirmedTotal)}</b>
+            {periodExchanges.length > 0 && (
+              <>
+                {" "}
+                · {periodExchanges.length === 1 ? "1 cambio" : `${periodExchanges.length} cambi`}{" "}
+                <b>+{euro.format(exchangesCharged)}</b>
+              </>
+            )}
             {supersededCount > 0 && (
               <small className="history-summary-note">
                 {" "}
@@ -702,6 +740,23 @@ export default function SalesPage({ onStartReturn, onResumeSale, onEditSale, can
                 </div>
               ))}
             </div>
+            {(selected.item_exchanges || []).length > 0 && (
+              <div className="sale-exchanges">
+                <h4>Cambi</h4>
+                {selected.item_exchanges.map((exchange) => (
+                  <div key={exchange.id} className="sale-exchange">
+                    <strong>
+                      Cambio del{" "}
+                      {new Intl.DateTimeFormat("it-IT", { day: "2-digit", month: "2-digit" }).format(
+                        new Date(exchange.occurred_at),
+                      )}
+                      : {exchangeSummary(exchange)}
+                    </strong>
+                    <span>{exchangeOutcome(exchange)}</span>
+                  </div>
+                ))}
+              </div>
+            )}
             {isModified(selected) ? (
               (() => {
                 const latest = selected.replaced_by[selected.replaced_by.length - 1];
@@ -726,19 +781,12 @@ export default function SalesPage({ onStartReturn, onResumeSale, onEditSale, can
               })()
             ) : selected.status === "CONFIRMED" ? (
               <div className="sale-detail-actions">
-                <button type="button" className="primary-action" onClick={() => onEditSale?.(selected)}>
-                  <PencilLine size={17} /> Modifica vendita
-                </button>
-                <button
-                  type="button"
-                  className="secondary-action sale-detail-return"
-                  onClick={() => onStartReturn?.(selected)}
-                >
-                  <RotateCcw size={17} /> Avvia un reso
+                <button type="button" className="primary-action" onClick={() => setExchangeSale(selected)}>
+                  <ArrowRightLeft size={17} /> Cambio
                 </button>
                 <p className="sale-detail-note">
-                  Con "Modifica vendita" togli o aggiungi articoli: il gestionale calcola la differenza da
-                  pagare o da lasciare su un buono.
+                  La cliente riporta dei capi e ne prende altri (o nessuno): incassi la differenza che decidi,
+                  oppure, se il nuovo costa meno, le dai un buono.
                 </p>
               </div>
             ) : selected.status === "OPEN" ? (
@@ -765,6 +813,17 @@ export default function SalesPage({ onStartReturn, onResumeSale, onEditSale, can
           </aside>
         )}
       </div>
+      {exchangeSale && (
+        <SaleExchangePanel
+          sale={exchangeSale}
+          onNavigate={onNavigate}
+          onClose={() => setExchangeSale(null)}
+          onDone={() => {
+            setExchangeSale(null);
+            setReloadKey((value) => value + 1);
+          }}
+        />
+      )}
       <div className="sales-count">
         <ShoppingBag size={16} /> {sales.length} vendite visualizzate
       </div>

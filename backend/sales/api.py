@@ -14,7 +14,9 @@ from api.viewsets import OwnerWriteReadViewSet
 from catalog.models import ProductVariant
 from customers.models import Customer
 from giftlists.models import GiftListItem, ReservedStockSaleAuthorization
-from .models import CashRegister, CashSession, Sale, SaleLine, SalePayment
+from .models import CashRegister, CashSession, Sale, SaleExchange, SaleLine, SalePayment
+from .exchange_services import create_exchange, exchange_holdings, preview_exchange
+from .serializers import ExchangeCommandSerializer, ExchangePreviewSerializer, SaleExchangeSerializer
 from .serializers import CashRegisterSerializer, CashSessionSerializer, CloseCashSerializer, LineCommandSerializer, OpenCashSerializer, PaymentCommandSerializer, SaleLineSerializer, SalePaymentSerializer, SaleSerializer, TotalOverrideCommandSerializer
 from .services import KEEP_DISCOUNT, add_sale_payment, close_cash_session, confirm_sale, get_open_sale_stock_warning, open_cash_session, set_sale_line, set_sale_total_override
 from .edit_services import cancel_sale_edit, resume_open_sale, start_sale_edit
@@ -43,7 +45,7 @@ class CashSessionViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, views
 
 
 class SaleViewSet(viewsets.ModelViewSet):
-    queryset = Sale.objects.select_related("cash_session__cash_register", "customer", "location").prefetch_related("lines__variant__product__brand", "payments", "exchanges")
+    queryset = Sale.objects.select_related("cash_session__cash_register", "customer", "location").prefetch_related("lines__variant__product__brand", "payments", "exchanges", "item_exchanges__lines", "item_exchanges__voucher", "item_exchanges__created_by")
     serializer_class = SaleSerializer; permission_classes = (IsBusinessOperator,)
     filter_backends = (filters.SearchFilter, filters.OrderingFilter)
     search_fields = (
@@ -59,6 +61,7 @@ class SaleViewSet(viewsets.ModelViewSet):
         "set_customer": "can_create", "set_total": "can_create", "add_payment": "can_create",
         "remove_line": "can_delete", "remove_payment": "can_delete", "cancel": "can_delete",
         "resume": "can_create", "start_edit": "can_create", "cancel_edit": "can_delete",
+        "exchange": "can_create", "exchange_preview": "can_create",
         "confirm": "can_update", "update": "can_update", "partial_update": "can_update",
     }
 
@@ -159,6 +162,45 @@ class SaleViewSet(viewsets.ModelViewSet):
         data.is_valid(raise_exception=True)
         sale = cancel_draft_sale(sale=self.get_object(), cancelled_by=request.user, reason=data.validated_data["reason"])
         return Response(self.get_serializer(sale).data)
+
+    @action(detail=True, methods=("get",), url_path="exchange-items")
+    def exchange_items(self, request, pk=None):
+        """Capi che la cliente ha ancora di questa vendita, con il valore pagato."""
+        return Response([
+            {
+                "key": item["key"],
+                "variant": str(item["variant"].pk),
+                "quantity": item["quantity"],
+                "value": str(item["value"]),
+                "since": item["since"],
+                **item["labels"],
+            }
+            for item in exchange_holdings(self.get_object())
+        ])
+
+    @extend_schema(request=ExchangePreviewSerializer)
+    @action(detail=True, methods=("post",), url_path="exchange-preview")
+    def exchange_preview(self, request, pk=None):
+        data = ExchangePreviewSerializer(data=request.data); data.is_valid(raise_exception=True)
+        return Response(preview_exchange(sale=self.get_object(), returned=data.validated_data["returned"], new=data.validated_data["new"]))
+
+    @extend_schema(request=ExchangeCommandSerializer, responses=SaleExchangeSerializer)
+    @action(detail=True, methods=("post",))
+    def exchange(self, request, pk=None):
+        """Cambio sulla vendita: capi riportati, capi nuovi e come si chiude la differenza."""
+        data = ExchangeCommandSerializer(data=request.data); data.is_valid(raise_exception=True); values = data.validated_data
+        exchange = create_exchange(
+            sale=self.get_object(),
+            cash_session=get_object_or_404(CashSession, pk=values["cash_session"]),
+            returned=values["returned"],
+            new=values["new"],
+            created_by=request.user,
+            charged_amount=values.get("charged_amount"),
+            payment_method=values.get("payment_method", ""),
+            voucher_amount=values.get("voucher_amount"),
+            notes=values.get("notes", ""),
+        )
+        return Response(SaleExchangeSerializer(exchange).data, status=201)
 
     def _cash_session_from_request(self, request):
         session_id = request.data.get("cash_session")
@@ -305,3 +347,24 @@ class SaleLineViewSet(viewsets.ReadOnlyModelViewSet):
 
 class SalePaymentViewSet(viewsets.ReadOnlyModelViewSet):
     queryset = SalePayment.objects.select_related("sale", "created_by"); serializer_class = SalePaymentSerializer; permission_classes = (IsBusinessOperator,)
+
+
+class SaleExchangeViewSet(viewsets.ReadOnlyModelViewSet):
+    """Cambi fatti, per storico e cassa (filtri: cash_session, sale, date_from, date_to)."""
+
+    queryset = SaleExchange.objects.select_related("sale__customer", "voucher", "created_by").prefetch_related("lines")
+    serializer_class = SaleExchangeSerializer
+    permission_classes = (IsBusinessOperator,)
+
+    def get_queryset(self):
+        queryset = super().get_queryset()
+        params = self.request.query_params
+        if value := params.get("cash_session"):
+            queryset = queryset.filter(cash_session_id=value)
+        if value := params.get("sale"):
+            queryset = queryset.filter(sale_id=value)
+        if value := params.get("date_from"):
+            queryset = queryset.filter(occurred_at__date__gte=value)
+        if value := params.get("date_to"):
+            queryset = queryset.filter(occurred_at__date__lte=value)
+        return queryset
