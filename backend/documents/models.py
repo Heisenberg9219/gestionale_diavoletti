@@ -129,10 +129,18 @@ class BusinessDocument(UUIDTimeStampedModel):
             ),
         ]
         constraints = [
+            # Documenti emessi: numerazione unica per tipologia.
             models.UniqueConstraint(
                 fields=("document_type", "number"),
-                condition=~Q(number=""),
-                name="document_type_number_unique",
+                condition=~Q(number="") & Q(direction="OUTGOING") & ~Q(status="CANCELLED"),
+                name="document_outgoing_number_unique",
+            ),
+            # Documenti ricevuti: il numero è del fornitore, quindi è unico solo
+            # per lo stesso fornitore (fornitori diversi possono usare lo stesso).
+            models.UniqueConstraint(
+                fields=("document_type", "counterparty_vat_number", "counterparty_name", "number"),
+                condition=~Q(number="") & Q(direction="INCOMING") & ~Q(status="CANCELLED"),
+                name="document_incoming_number_unique",
             ),
             models.CheckConstraint(
                 condition=(

@@ -8,6 +8,7 @@ from uuid import uuid4
 from django.conf import settings
 from django.core.exceptions import ImproperlyConfigured, ValidationError
 from django.db import connections as db_connections, transaction
+from django.db.models import Q
 from django.utils import timezone
 
 from .models import (
@@ -472,6 +473,41 @@ def save_ocr_purchase_proposal(*, analysis, review, saved_by):
 
 
 
+def ensure_invoice_not_loaded(*, document, supplier, invoice_number):
+    """Blocca con un messaggio chiaro la stessa fattura dello stesso fornitore
+    caricata una seconda volta (fornitori diversi possono avere lo stesso numero)."""
+    from purchasing.models import GoodsReceipt, SupplierInvoice
+
+    number = str(invoice_number or "").strip()
+    if not number:
+        return
+    same_supplier = Q(counterparty_vat_number__iexact=supplier.vat_number) if supplier.vat_number else Q(
+        counterparty_name__iexact=supplier.business_name
+    )
+    previous = (
+        BusinessDocument.objects.filter(document_type=document.document_type, direction=document.direction, number__iexact=number)
+        .filter(same_supplier | Q(source_type="purchasing.SupplierInvoice", source_id__in=SupplierInvoice.objects.filter(supplier=supplier).values("pk")))
+        .exclude(pk=document.pk)
+        .exclude(status=BusinessDocument.Status.CANCELLED)
+        .order_by("-created_at")
+        .first()
+    )
+    receipt = (
+        GoodsReceipt.objects.filter(supplier=supplier, delivery_note_number__iexact=number, status="CONFIRMED")
+        .order_by("-created_at")
+        .first()
+    )
+    invoice_exists = SupplierInvoice.objects.filter(supplier=supplier, invoice_number__iexact=number).exists()
+    if previous is None and receipt is None and not invoice_exists:
+        return
+    when = (previous.registered_at or previous.created_at) if previous else (receipt.created_at if receipt else None)
+    day = f" il {timezone.localtime(when):%d/%m/%Y}" if when else ""
+    raise ValidationError(
+        f"La fattura n. {number} di {supplier.business_name} è già stata caricata in magazzino{day}. "
+        "Se è un doppione, annulla questo documento; se è una fattura diversa, controlla il numero."
+    )
+
+
 @transaction.atomic
 def apply_ocr_purchase_proposal(*, analysis, review, supplier_id=None, location_id=None, applied_by):
     """Turn an approved invoice proposal into document, purchase invoice and stock."""
@@ -534,10 +570,7 @@ def apply_ocr_purchase_proposal(*, analysis, review, supplier_id=None, location_
         supplier_name=review.get("supplier_name"),
         vat_number=analysis.proposed_data.get("supplier_vat_number"),
     )
-    if SupplierInvoice.objects.filter(
-        supplier=supplier, invoice_number=invoice_number,
-    ).exists():
-        raise ValidationError("Esiste già una fattura con questo numero per il fornitore selezionato.")
+    ensure_invoice_not_loaded(document=document, supplier=supplier, invoice_number=invoice_number)
 
     catalog_defaults = {
         "brand_id": review.get("brand_id"),
@@ -788,6 +821,7 @@ def import_ocr_review_to_inventory(*, attachment, imported_by, analysis_id):
         raise ValidationError("Questa proposta OCR è già stata caricata in magazzino.")
     if not lines:
         raise ValidationError("Seleziona almeno un articolo da caricare.")
+    ensure_invoice_not_loaded(document=document, supplier=supplier, invoice_number=review["invoice_number"])
 
     receipt = GoodsReceipt.objects.create(
         number=receipt_number,
@@ -862,6 +896,7 @@ def import_ocr_review_to_inventory(*, attachment, imported_by, analysis_id):
     document.number = review["invoice_number"].strip()
     document.document_date = date.fromisoformat(review["invoice_date"])
     document.counterparty_name = review.get("supplier_name") or supplier.business_name
+    document.counterparty_vat_number = supplier.vat_number or ""
     document.taxable_amount = _money(review["taxable_amount"], "imponibile")
     document.total_amount = _money(review["total_amount"], "totale")
     document.tax_amount = document.total_amount - document.taxable_amount
