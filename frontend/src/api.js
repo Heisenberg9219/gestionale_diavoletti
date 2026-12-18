@@ -1,3 +1,4 @@
+import { showServerFieldErrors } from "./formValidation";
 const API_URL = import.meta.env.VITE_API_URL || "http://localhost:8000/api/v1";
 
 let accessToken = sessionStorage.getItem("accessToken");
@@ -44,7 +45,14 @@ async function authorizedFetch(path, options = {}) {
   const send = () => {
     if (accessToken) headers.set("Authorization", `Bearer ${accessToken}`);
     else headers.delete("Authorization");
-    return fetch(`${API_URL}${path}`, { ...options, headers, credentials: "include" });
+    return fetch(`${API_URL}${path}`, { ...options, headers, credentials: "include" }).catch(() => {
+      throw new ApiError(
+        navigator.onLine === false
+          ? "Sei senza connessione internet: controlla la rete e riprova."
+          : "Connessione al gestionale non riuscita: controlla internet e riprova tra poco.",
+        { status: 0 },
+      );
+    });
   };
   const tokenUsed = accessToken;
   let response = await send();
@@ -56,18 +64,54 @@ async function authorizedFetch(path, options = {}) {
   return response;
 }
 
+// Errore di una chiamata al gestionale, con il messaggio da mostrare e gli
+// eventuali errori per campo (field -> messaggio).
+export class ApiError extends Error {
+  constructor(message, { status = 0, fields = {} } = {}) {
+    super(message);
+    this.name = "ApiError";
+    this.status = status;
+    this.fields = fields;
+  }
+}
+
+// Messaggio comprensibile per qualunque risposta di errore.
+export async function errorFromResponse(response) {
+  const body = await response.json().catch(() => null);
+  const error = body?.error;
+  if (response.status === 413)
+    return new ApiError("Il file è troppo grande: il massimo è 25 MB.", { status: 413 });
+  if (!body && [502, 503, 504].includes(response.status)) {
+    return new ApiError("Il gestionale si sta aggiornando o non risponde: riprova tra un minuto.", {
+      status: response.status,
+    });
+  }
+  if (response.status === 429) {
+    return new ApiError(
+      error?.message || "Troppe richieste ravvicinate: aspetta qualche secondo e riprova.",
+      { status: 429 },
+    );
+  }
+  const message =
+    error?.message ||
+    body?.detail ||
+    (response.status >= 500
+      ? "Si è verificato un problema imprevisto e l'operazione non è stata salvata. Riprova; se succede ancora, avvisa Mario."
+      : "Operazione non riuscita: riprova.");
+  return new ApiError(message, { status: response.status, fields: error?.fields || {} });
+}
+
 export async function request(path, options = {}) {
   const response = await authorizedFetch(path, options);
   if (!response.ok) {
-    const body = await response.json().catch(() => ({}));
-    const details = body.error?.details;
-    const readable =
-      details && (typeof details === "string" ? details : Object.values(details).flat().join(" "));
-    const fallback =
-      response.status >= 500
-        ? "Errore del server durante l'operazione. Riprova dopo aver aggiornato il backend."
-        : `Operazione non riuscita (HTTP ${response.status}).`;
-    throw new Error(readable || body.error?.message || body.detail || fallback);
+    const error = await errorFromResponse(response);
+    // Gli errori di un campo compaiono sotto quel campo del modulo appena inviato.
+    const method = (options.method || "GET").toUpperCase();
+    if (method !== "GET" && Object.keys(error.fields).length) {
+      const missing = showServerFieldErrors(error.fields);
+      if (!missing.length) error.message = "Controlla i campi evidenziati in rosso.";
+    }
+    throw error;
   }
   return response.status === 204 ? null : response.json();
 }
@@ -89,7 +133,7 @@ export async function logout() {
 
 export async function downloadFile(path, filename, options = {}) {
   const response = await authorizedFetch(path, options);
-  if (!response.ok) throw new Error("Non è stato possibile preparare il file CSV.");
+  if (!response.ok) throw await errorFromResponse(response);
   const url = URL.createObjectURL(await response.blob());
   const link = document.createElement("a");
   link.href = url;

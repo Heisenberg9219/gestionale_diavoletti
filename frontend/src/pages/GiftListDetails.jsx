@@ -262,6 +262,7 @@ export default function GiftListDetails({ giftListId, startAdding = false, onClo
                     <label>
                       Nome
                       <input
+                        name="first_name"
                         autoFocus
                         required
                         maxLength={120}
@@ -273,6 +274,7 @@ export default function GiftListDetails({ giftListId, startAdding = false, onClo
                     <label>
                       Cognome
                       <input
+                        name="last_name"
                         required
                         maxLength={120}
                         value={form.last_name}
@@ -283,6 +285,7 @@ export default function GiftListDetails({ giftListId, startAdding = false, onClo
                     <label>
                       Importo (€)
                       <input
+                        name="amount"
                         required
                         inputMode="decimal"
                         placeholder="0,00"
@@ -294,6 +297,7 @@ export default function GiftListDetails({ giftListId, startAdding = false, onClo
                     <label>
                       Pagamento
                       <select
+                        name="payment_method"
                         value={form.payment_method}
                         disabled={saving}
                         onChange={(event) => setForm({ ...form, payment_method: event.target.value })}

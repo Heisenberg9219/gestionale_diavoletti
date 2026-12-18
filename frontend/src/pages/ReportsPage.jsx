@@ -213,6 +213,7 @@ export default function ReportsPage() {
           <label>
             Titolo
             <input
+              name="title"
               required
               value={form.title}
               onChange={(event) => update("title", event.target.value)}
@@ -221,7 +222,11 @@ export default function ReportsPage() {
           </label>
           <label>
             Metrica
-            <select value={form.metric} onChange={(event) => update("metric", event.target.value)}>
+            <select
+              name="metric"
+              value={form.metric}
+              onChange={(event) => update("metric", event.target.value)}
+            >
               {Object.entries(metrics).map(([value, label]) => (
                 <option key={value} value={value}>
                   {label}
@@ -231,7 +236,11 @@ export default function ReportsPage() {
           </label>
           <label>
             Periodo
-            <select value={form.period} onChange={(event) => update("period", event.target.value)}>
+            <select
+              name="period"
+              value={form.period}
+              onChange={(event) => update("period", event.target.value)}
+            >
               {Object.entries(periods).map(([value, label]) => (
                 <option key={value} value={value}>
                   {label}
@@ -241,7 +250,11 @@ export default function ReportsPage() {
           </label>
           <label>
             Raggruppa per
-            <select value={form.group_by} onChange={(event) => update("group_by", event.target.value)}>
+            <select
+              name="group_by"
+              value={form.group_by}
+              onChange={(event) => update("group_by", event.target.value)}
+            >
               {Object.entries(groups).map(([value, label]) => (
                 <option key={value} value={value}>
                   {label}
@@ -252,6 +265,7 @@ export default function ReportsPage() {
           <label>
             Visualizzazione
             <select
+              name="visualization"
               value={form.visualization}
               onChange={(event) => update("visualization", event.target.value)}
             >
@@ -263,6 +277,7 @@ export default function ReportsPage() {
           </label>
           <label className="report-toggle">
             <input
+              name="compare_previous_period"
               type="checkbox"
               checked={form.compare_previous_period}
               onChange={(event) => update("compare_previous_period", event.target.checked)}

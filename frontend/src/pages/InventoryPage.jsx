@@ -347,6 +347,9 @@ export default function InventoryPage() {
                           <Minus size={15} />
                         </button>
                         <input
+                          name="quantity"
+                          data-field="quantity_delta"
+                          required
                           autoFocus
                           inputMode="numeric"
                           value={panel.quantity}
@@ -366,6 +369,8 @@ export default function InventoryPage() {
                     <label>
                       Motivo della rettifica:
                       <select
+                        name="reason"
+                        required
                         value={panel.reason}
                         onChange={(event) => updatePanel("reason", event.target.value)}
                       >
@@ -377,6 +382,7 @@ export default function InventoryPage() {
                     <label className="grow">
                       Nota
                       <input
+                        name="note"
                         value={panel.note}
                         placeholder="Facoltativa, es. numero bolla"
                         onChange={(event) => updatePanel("note", event.target.value)}
@@ -399,6 +405,8 @@ export default function InventoryPage() {
                         Pezzi da spostare <small>disponibili: {item.quantity_on_hand}</small>
                       </span>
                       <input
+                        name="quantity"
+                        required
                         autoFocus
                         inputMode="numeric"
                         value={panel.quantity}
@@ -410,6 +418,9 @@ export default function InventoryPage() {
                     <label>
                       Da {item.location_name} a
                       <select
+                        name="destination"
+                        data-field="destination_location"
+                        required
                         value={panel.destination}
                         onChange={(event) => updatePanel("destination", event.target.value)}
                       >

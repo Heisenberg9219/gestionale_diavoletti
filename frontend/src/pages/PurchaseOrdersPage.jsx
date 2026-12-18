@@ -142,6 +142,7 @@ export default function PurchaseOrdersPage() {
           <label>
             Fornitore
             <select
+              name="supplier"
               required
               value={orderForm.supplier}
               onChange={(event) => updateOrder("supplier", event.target.value)}
@@ -157,6 +158,7 @@ export default function PurchaseOrdersPage() {
           <label>
             Data ordine
             <input
+              name="order_date"
               required
               type="date"
               value={orderForm.order_date}
@@ -166,6 +168,7 @@ export default function PurchaseOrdersPage() {
           <label>
             Consegna prevista
             <input
+              name="expected_delivery_date"
               type="date"
               value={orderForm.expected_delivery_date}
               onChange={(event) => updateOrder("expected_delivery_date", event.target.value)}
@@ -174,6 +177,7 @@ export default function PurchaseOrdersPage() {
           <label>
             Note
             <input
+              name="notes"
               value={orderForm.notes}
               onChange={(event) => updateOrder("notes", event.target.value)}
               placeholder="Facoltative"
@@ -184,6 +188,7 @@ export default function PurchaseOrdersPage() {
             {lines.map((line, index) => (
               <div className="order-line-editor" key={index}>
                 <select
+                  name="variant"
                   required
                   value={line.variant}
                   onChange={(event) => updateLine(index, "variant", event.target.value)}
@@ -196,6 +201,7 @@ export default function PurchaseOrdersPage() {
                   ))}
                 </select>
                 <input
+                  name="quantity_ordered"
                   required
                   min="1"
                   type="number"
@@ -204,6 +210,7 @@ export default function PurchaseOrdersPage() {
                   title="Quantità"
                 />
                 <input
+                  name="expected_unit_cost"
                   min="0"
                   step="0.0001"
                   type="number"

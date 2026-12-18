@@ -118,11 +118,17 @@ export default function SuppliersPage() {
           </div>
           <label>
             Codice fornitore
-            <input required value={form.code} onChange={(event) => update("code", event.target.value)} />
+            <input
+              name="code"
+              required
+              value={form.code}
+              onChange={(event) => update("code", event.target.value)}
+            />
           </label>
           <label>
             Ragione sociale
             <input
+              name="business_name"
               required
               value={form.business_name}
               onChange={(event) => update("business_name", event.target.value)}
@@ -130,15 +136,24 @@ export default function SuppliersPage() {
           </label>
           <label>
             Partita IVA
-            <input value={form.vat_number} onChange={(event) => update("vat_number", event.target.value)} />
+            <input
+              name="vat_number"
+              value={form.vat_number}
+              onChange={(event) => update("vat_number", event.target.value)}
+            />
           </label>
           <label>
             Codice fiscale
-            <input value={form.tax_code} onChange={(event) => update("tax_code", event.target.value)} />
+            <input
+              name="tax_code"
+              value={form.tax_code}
+              onChange={(event) => update("tax_code", event.target.value)}
+            />
           </label>
           <label>
             Codice SDI
             <input
+              name="sdi_code"
               maxLength="7"
               value={form.sdi_code}
               onChange={(event) => update("sdi_code", event.target.value)}
@@ -146,11 +161,17 @@ export default function SuppliersPage() {
           </label>
           <label>
             PEC
-            <input type="email" value={form.pec} onChange={(event) => update("pec", event.target.value)} />
+            <input
+              name="pec"
+              type="email"
+              value={form.pec}
+              onChange={(event) => update("pec", event.target.value)}
+            />
           </label>
           <label>
             Email
             <input
+              name="email"
               type="email"
               value={form.email}
               onChange={(event) => update("email", event.target.value)}
@@ -158,27 +179,44 @@ export default function SuppliersPage() {
           </label>
           <label>
             Telefono
-            <input value={form.phone} onChange={(event) => update("phone", event.target.value)} />
+            <input
+              name="phone"
+              value={form.phone}
+              onChange={(event) => update("phone", event.target.value)}
+            />
           </label>
           <label>
             Indirizzo
-            <input value={form.address} onChange={(event) => update("address", event.target.value)} />
+            <input
+              name="address"
+              value={form.address}
+              onChange={(event) => update("address", event.target.value)}
+            />
           </label>
           <label>
             CAP
-            <input value={form.postal_code} onChange={(event) => update("postal_code", event.target.value)} />
+            <input
+              name="postal_code"
+              value={form.postal_code}
+              onChange={(event) => update("postal_code", event.target.value)}
+            />
           </label>
           <label>
             Città
-            <input value={form.city} onChange={(event) => update("city", event.target.value)} />
+            <input name="city" value={form.city} onChange={(event) => update("city", event.target.value)} />
           </label>
           <label>
             Provincia
-            <input value={form.province} onChange={(event) => update("province", event.target.value)} />
+            <input
+              name="province"
+              value={form.province}
+              onChange={(event) => update("province", event.target.value)}
+            />
           </label>
           <label>
             Termini di pagamento
             <input
+              name="payment_terms"
               value={form.payment_terms}
               onChange={(event) => update("payment_terms", event.target.value)}
               placeholder="Es. 30 giorni data fattura"
@@ -187,6 +225,7 @@ export default function SuppliersPage() {
           <label>
             Stato
             <select
+              name="is_active"
               value={String(form.is_active)}
               onChange={(event) => update("is_active", event.target.value === "true")}
             >
@@ -197,6 +236,7 @@ export default function SuppliersPage() {
           <label className="supplier-notes">
             Note
             <input
+              name="notes"
               value={form.notes}
               onChange={(event) => update("notes", event.target.value)}
               placeholder="Facoltative"

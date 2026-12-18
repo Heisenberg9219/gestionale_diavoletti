@@ -75,6 +75,7 @@ export default function LoginPage({ onLogin }) {
             <span className="signin-input">
               <Mail size={18} aria-hidden="true" />
               <input
+                name="email"
                 type="email"
                 value={email}
                 onChange={(event) => setEmail(event.target.value)}
@@ -90,6 +91,7 @@ export default function LoginPage({ onLogin }) {
             <span className="signin-input">
               <LockKeyhole size={18} aria-hidden="true" />
               <input
+                name="password"
                 type={visible ? "text" : "password"}
                 value={password}
                 onChange={(event) => setPassword(event.target.value)}

@@ -661,7 +661,11 @@ export default function CatalogPage({ canSeeCosts = false }) {
           <div className="catalog-bulk-fields">
             <Field label="Marca">
               <span className="select-with-add">
-                <select value={bulk.brand} onChange={(event) => updateBulk("brand", event.target.value)}>
+                <select
+                  name="brand"
+                  value={bulk.brand}
+                  onChange={(event) => updateBulk("brand", event.target.value)}
+                >
                   <option value="">Non modificare</option>
                   {options.brands.map((item) => (
                     <option key={item.id} value={item.id}>
@@ -677,6 +681,7 @@ export default function CatalogPage({ canSeeCosts = false }) {
             <Field label="Categoria">
               <span className="select-with-add">
                 <select
+                  name="category"
                   value={bulk.category}
                   onChange={(event) => updateBulk("category", event.target.value)}
                 >
@@ -698,6 +703,7 @@ export default function CatalogPage({ canSeeCosts = false }) {
             </Field>
             <Field label="Tipo collezione">
               <select
+                name="season_type"
                 value={bulk.season_type}
                 onChange={(event) => updateBulk("season_type", event.target.value)}
               >
@@ -708,6 +714,7 @@ export default function CatalogPage({ canSeeCosts = false }) {
             </Field>
             <Field label="Anno collezione">
               <input
+                name="season_year"
                 type="number"
                 min="2000"
                 max="2100"
@@ -718,7 +725,11 @@ export default function CatalogPage({ canSeeCosts = false }) {
             </Field>
             <Field label="Colore">
               <span className="select-with-add">
-                <select value={bulk.color} onChange={(event) => updateBulk("color", event.target.value)}>
+                <select
+                  name="color"
+                  value={bulk.color}
+                  onChange={(event) => updateBulk("color", event.target.value)}
+                >
                   <option value="">Non modificare</option>
                   {options.colors.map((item) => (
                     <option key={item.id} value={item.id}>
@@ -732,7 +743,11 @@ export default function CatalogPage({ canSeeCosts = false }) {
               </span>
             </Field>
             <Field label="Taglia">
-              <select value={bulk.size} onChange={(event) => updateBulk("size", event.target.value)}>
+              <select
+                name="size"
+                value={bulk.size}
+                onChange={(event) => updateBulk("size", event.target.value)}
+              >
                 <option value="">Non modificare</option>
                 {options.sizes.map((item) => (
                   <option key={item.id} value={item.id}>
@@ -743,6 +758,7 @@ export default function CatalogPage({ canSeeCosts = false }) {
             </Field>
             <Field label="Prezzo vendita">
               <input
+                name="sale_price"
                 type="number"
                 min="0.01"
                 step="0.01"
@@ -876,19 +892,31 @@ export default function CatalogPage({ canSeeCosts = false }) {
             {error && <p className="catalog-error">{error}</p>}
             <div className="catalog-form-grid">
               <Field label="Codice prodotto">
-                <input required value={form.code} onChange={(event) => update("code", event.target.value)} />
+                <input
+                  name="code"
+                  required
+                  value={form.code}
+                  onChange={(event) => update("code", event.target.value)}
+                />
               </Field>
               <Field label="Nome prodotto">
-                <input required value={form.name} onChange={(event) => update("name", event.target.value)} />
+                <input
+                  name="name"
+                  required
+                  value={form.name}
+                  onChange={(event) => update("name", event.target.value)}
+                />
               </Field>
               <Field label="Descrizione">
                 <input
+                  name="description"
                   value={form.description}
                   onChange={(event) => update("description", event.target.value)}
                 />
               </Field>
               <Field label="Tipo collezione">
                 <select
+                  name="season_type"
                   value={form.season_type}
                   onChange={(event) => update("season_type", event.target.value)}
                 >
@@ -899,6 +927,7 @@ export default function CatalogPage({ canSeeCosts = false }) {
               </Field>
               <Field label="Anno collezione">
                 <input
+                  name="season_year"
                   type="number"
                   min="2000"
                   max="2100"
@@ -914,6 +943,7 @@ export default function CatalogPage({ canSeeCosts = false }) {
                 <Field key={key} label={label}>
                   <span className="select-with-add">
                     <select
+                      name={key}
                       required={required}
                       value={form[key]}
                       onChange={(event) => update(key, event.target.value)}
@@ -933,6 +963,7 @@ export default function CatalogPage({ canSeeCosts = false }) {
               ))}
               <Field label="IVA">
                 <select
+                  name="tax_rate"
                   required
                   value={form.tax_rate}
                   onChange={(event) => update("tax_rate", event.target.value)}
@@ -949,6 +980,7 @@ export default function CatalogPage({ canSeeCosts = false }) {
                 <>
                   <Field label="SKU">
                     <input
+                      name="sku"
                       required
                       disabled={!editing && skuLoading}
                       value={form.sku}
@@ -958,6 +990,7 @@ export default function CatalogPage({ canSeeCosts = false }) {
                   </Field>
                   <Field label="Taglia">
                     <select
+                      name="size"
                       required
                       value={form.size}
                       onChange={(event) => update("size", event.target.value)}
@@ -974,7 +1007,11 @@ export default function CatalogPage({ canSeeCosts = false }) {
               )}
               <Field label="Colore">
                 <span className="select-with-add">
-                  <select value={form.color} onChange={(event) => update("color", event.target.value)}>
+                  <select
+                    name="color"
+                    value={form.color}
+                    onChange={(event) => update("color", event.target.value)}
+                  >
                     <option value="">Nessuno</option>
                     {options.colors.map((item) => (
                       <option key={item.id} value={item.id}>
@@ -990,6 +1027,7 @@ export default function CatalogPage({ canSeeCosts = false }) {
               {canSeeCosts && (
                 <Field label="Prezzo di acquisto">
                   <input
+                    name="purchase_price"
                     type="number"
                     min="0"
                     step="0.01"
@@ -1001,6 +1039,8 @@ export default function CatalogPage({ canSeeCosts = false }) {
               )}
               <Field label="Prezzo vendita">
                 <input
+                  name="sale_price"
+                  data-field="amount"
                   required
                   type="number"
                   min="0.01"
@@ -1027,12 +1067,17 @@ export default function CatalogPage({ canSeeCosts = false }) {
               </Field>
               {editing && (
                 <Field label="Barcode">
-                  <input value={form.barcode} onChange={(event) => update("barcode", event.target.value)} />
+                  <input
+                    name="barcode"
+                    value={form.barcode}
+                    onChange={(event) => update("barcode", event.target.value)}
+                  />
                 </Field>
               )}
               {!editing && (options.locations || []).length > 1 && (
                 <Field label="Sede del carico">
                   <select
+                    name="location"
                     value={form.location || options.locations[0].id}
                     onChange={(event) => update("location", event.target.value)}
                   >

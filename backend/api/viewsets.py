@@ -1,3 +1,4 @@
+from django.db import transaction
 from django.utils import timezone
 from rest_framework import status, viewsets
 from rest_framework.response import Response
@@ -8,6 +9,16 @@ from .permissions import IsBusinessOperator, OwnerWriteClerkRead
 class OwnerWriteReadViewSet(viewsets.ModelViewSet):
     permission_classes = (OwnerWriteClerkRead,)
     filter_backends = ()
+
+    # Ogni salvataggio è un'operazione unica: se il database rifiuta i dati
+    # (es. un doppione) non resta niente a metà e si risponde con un messaggio chiaro.
+    def perform_create(self, serializer):
+        with transaction.atomic():
+            super().perform_create(serializer)
+
+    def perform_update(self, serializer):
+        with transaction.atomic():
+            super().perform_update(serializer)
 
     def destroy(self, request, *args, **kwargs):
         instance = self.get_object()

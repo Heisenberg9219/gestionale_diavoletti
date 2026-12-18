@@ -655,6 +655,12 @@ export default function DocumentsOcrPage() {
       setReviewAction("");
     }
   }
+  // Marca e collezione servono solo se la fattura crea articoli nuovi.
+  const needsCatalogDefaults = Boolean(
+    review?.items?.some(
+      (item) => item.accepted !== false && item.variant_id === "__new__" && !item.new_variant?.product_id,
+    ),
+  );
   const fieldIssues = (row, field) =>
     validationIssues.filter((issue) => (issue.row ?? null) === row && issueFields(issue).includes(field));
   const updateReview = (key, value) => {
@@ -1174,6 +1180,7 @@ export default function DocumentsOcrPage() {
           <label>
             Tipo documento
             <select
+              name="document_type"
               required
               value={form.document_type}
               onChange={(event) => setForm({ ...form, document_type: event.target.value })}
@@ -1189,6 +1196,7 @@ export default function DocumentsOcrPage() {
           <label>
             Titolo
             <input
+              name="title"
               required
               value={form.title}
               onChange={(event) => setForm({ ...form, title: event.target.value })}
@@ -1197,6 +1205,7 @@ export default function DocumentsOcrPage() {
           <label>
             Numero documento
             <input
+              name="number"
               value={form.number}
               onChange={(event) => setForm({ ...form, number: event.target.value })}
             />
@@ -1204,6 +1213,7 @@ export default function DocumentsOcrPage() {
           <label>
             Data documento
             <input
+              name="document_date"
               required
               type="date"
               value={form.document_date}
@@ -1213,6 +1223,7 @@ export default function DocumentsOcrPage() {
           <label>
             Fornitore
             <input
+              name="counterparty_name"
               value={form.counterparty_name}
               onChange={(event) => setForm({ ...form, counterparty_name: event.target.value })}
             />
@@ -1221,6 +1232,7 @@ export default function DocumentsOcrPage() {
             File PDF
             <span className="document-file-control">
               <input
+                name="file"
                 id="document-pdf"
                 required
                 type="file"
@@ -1418,6 +1430,7 @@ export default function DocumentsOcrPage() {
                 <label>
                   Fornitore
                   <input
+                    name="supplier_name"
                     value={review.supplier_name}
                     onChange={(event) => updateReview("supplier_name", event.target.value)}
                   />
@@ -1425,6 +1438,8 @@ export default function DocumentsOcrPage() {
                 <label className={fieldIssues(null, "supplier_id").length ? "ocr-invalid" : ""}>
                   Fornitore in rubrica
                   <select
+                    required
+                    name="supplier_id"
                     value={review.supplier_id}
                     onChange={(event) => updateReview("supplier_id", event.target.value)}
                   >
@@ -1440,6 +1455,8 @@ export default function DocumentsOcrPage() {
                 <label className={fieldIssues(null, "location_id").length ? "ocr-invalid" : ""}>
                   Destinazione carico
                   <select
+                    required
+                    name="location_id"
                     value={review.location_id}
                     onChange={(event) => updateReview("location_id", event.target.value)}
                   >
@@ -1455,6 +1472,8 @@ export default function DocumentsOcrPage() {
                 <label className={fieldIssues(null, "invoice_number").length ? "ocr-invalid" : ""}>
                   Numero fattura
                   <input
+                    required
+                    name="invoice_number"
                     value={review.invoice_number}
                     onChange={(event) => updateReview("invoice_number", event.target.value)}
                   />
@@ -1463,6 +1482,8 @@ export default function DocumentsOcrPage() {
                 <label className={fieldIssues(null, "invoice_date").length ? "ocr-invalid" : ""}>
                   Data
                   <input
+                    required
+                    name="invoice_date"
                     type="date"
                     value={review.invoice_date}
                     onChange={(event) => updateReview("invoice_date", event.target.value)}
@@ -1472,6 +1493,8 @@ export default function DocumentsOcrPage() {
                 <label className={fieldIssues(null, "taxable_amount").length ? "ocr-invalid" : ""}>
                   Imponibile articoli
                   <input
+                    required
+                    name="taxable_amount"
                     inputMode="decimal"
                     value={review.taxable_amount}
                     onChange={(event) => updateReview("taxable_amount", event.target.value)}
@@ -1481,6 +1504,8 @@ export default function DocumentsOcrPage() {
                 <label className={fieldIssues(null, "tax_rate").length ? "ocr-invalid" : ""}>
                   IVA %
                   <input
+                    required
+                    name="tax_rate"
                     inputMode="decimal"
                     value={review.tax_rate}
                     onChange={(event) => updateReview("tax_rate", event.target.value)}
@@ -1490,6 +1515,8 @@ export default function DocumentsOcrPage() {
                 <label className={fieldIssues(null, "total_amount").length ? "ocr-invalid" : ""}>
                   Totale fattura
                   <input
+                    required
+                    name="total_amount"
                     inputMode="decimal"
                     value={review.total_amount}
                     onChange={(event) => updateReview("total_amount", event.target.value)}
@@ -1504,6 +1531,8 @@ export default function DocumentsOcrPage() {
                   Marca predefinita
                   <span className="select-with-add">
                     <select
+                      required={needsCatalogDefaults}
+                      name="brand_id"
                       value={review.brand_id}
                       onChange={(event) => updateReview("brand_id", event.target.value)}
                     >
@@ -1523,6 +1552,8 @@ export default function DocumentsOcrPage() {
                 <label className={fieldIssues(null, "season_type").length ? "ocr-invalid" : ""}>
                   Tipo collezione
                   <select
+                    required={needsCatalogDefaults}
+                    name="season_type"
                     value={review.season_type}
                     onChange={(event) => updateReview("season_type", event.target.value)}
                   >
@@ -1535,6 +1566,8 @@ export default function DocumentsOcrPage() {
                 <label className={fieldIssues(null, "season_year").length ? "ocr-invalid" : ""}>
                   Anno collezione
                   <input
+                    required={needsCatalogDefaults}
+                    name="season_year"
                     type="number"
                     min="2000"
                     max="2100"
@@ -1614,6 +1647,7 @@ export default function DocumentsOcrPage() {
                           }
                         >
                           <input
+                            required
                             inputMode="numeric"
                             value={item.quantity}
                             onChange={(event) => updateItem(index, "quantity", event.target.value)}
@@ -1628,6 +1662,7 @@ export default function DocumentsOcrPage() {
                           }
                         >
                           <input
+                            required
                             inputMode="decimal"
                             value={item.unit_price}
                             onChange={(event) => updateItem(index, "unit_price", event.target.value)}
@@ -1685,6 +1720,7 @@ export default function DocumentsOcrPage() {
                         >
                           Prezzo vendita
                           <input
+                            required
                             inputMode="decimal"
                             value={item.sale_price}
                             onChange={(event) => updateItem(index, "sale_price", event.target.value)}
@@ -1715,6 +1751,7 @@ export default function DocumentsOcrPage() {
                               >
                                 Nome nuovo prodotto
                                 <input
+                                  required
                                   value={item.new_variant.product_name}
                                   onChange={(event) =>
                                     updateNewVariant(index, "product_name", event.target.value)
@@ -1753,6 +1790,7 @@ export default function DocumentsOcrPage() {
                                 Categoria
                                 <span className="select-with-add">
                                   <select
+                                    required
                                     value={item.new_variant.category_id}
                                     onChange={(event) =>
                                       updateNewVariant(index, "category_id", event.target.value)
@@ -1780,6 +1818,7 @@ export default function DocumentsOcrPage() {
                               >
                                 Aliquota IVA articolo
                                 <select
+                                  required
                                   value={item.new_variant.tax_rate_id || ""}
                                   onChange={(event) =>
                                     updateNewVariant(index, "tax_rate_id", event.target.value)
@@ -1843,6 +1882,7 @@ export default function DocumentsOcrPage() {
                                 <label className={fieldIssues(index, "size_id").length ? "ocr-invalid" : ""}>
                                   Taglia
                                   <select
+                                    required
                                     value={variant.size_id}
                                     onChange={(event) =>
                                       updateVariantDetail(index, variantIndex, "size_id", event.target.value)
@@ -1860,6 +1900,7 @@ export default function DocumentsOcrPage() {
                                 <label className={fieldIssues(index, "quantity").length ? "ocr-invalid" : ""}>
                                   Quantità
                                   <input
+                                    required
                                     inputMode="numeric"
                                     value={variant.quantity}
                                     onChange={(event) =>
@@ -1883,6 +1924,7 @@ export default function DocumentsOcrPage() {
                                 <label className={fieldIssues(index, "sku").length ? "ocr-invalid" : ""}>
                                   SKU
                                   <input
+                                    required
                                     value={variant.sku}
                                     onChange={(event) =>
                                       updateVariantDetail(index, variantIndex, "sku", event.target.value)
@@ -1905,6 +1947,7 @@ export default function DocumentsOcrPage() {
                                 >
                                   Prezzo vendita
                                   <input
+                                    required
                                     inputMode="decimal"
                                     value={variant.sale_price}
                                     onChange={(event) =>

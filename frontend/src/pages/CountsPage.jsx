@@ -153,11 +153,16 @@ export default function CountsPage() {
           </div>
           <label>
             Nome inventario
-            <input required value={name} onChange={(event) => setName(event.target.value)} />
+            <input name="name" required value={name} onChange={(event) => setName(event.target.value)} />
           </label>
           <label>
             Sede
-            <select required value={location} onChange={(event) => setLocation(event.target.value)}>
+            <select
+              name="location"
+              required
+              value={location}
+              onChange={(event) => setLocation(event.target.value)}
+            >
               <option value="">Seleziona sede</option>
               {locations.map((item) => (
                 <option key={item.id} value={item.id}>
@@ -168,7 +173,7 @@ export default function CountsPage() {
           </label>
           <label>
             Tipo
-            <select value={scope} onChange={(event) => setScope(event.target.value)}>
+            <select name="scope" value={scope} onChange={(event) => setScope(event.target.value)}>
               <option value="FULL">Tutto il catalogo</option>
               <option value="PARTIAL">Inventario personalizzato</option>
             </select>
@@ -178,6 +183,7 @@ export default function CountsPage() {
               <label>
                 Marca
                 <select
+                  name="brands"
                   multiple
                   value={filters.brands}
                   onChange={(event) => setSelected("brands", event.target.selectedOptions)}
@@ -192,6 +198,7 @@ export default function CountsPage() {
               <label>
                 Categoria
                 <select
+                  name="categories"
                   multiple
                   value={filters.categories}
                   onChange={(event) => setSelected("categories", event.target.selectedOptions)}
@@ -206,6 +213,7 @@ export default function CountsPage() {
               <label>
                 Collezione
                 <select
+                  name="seasons"
                   multiple
                   value={filters.seasons}
                   onChange={(event) => setSelected("seasons", event.target.selectedOptions)}
@@ -220,6 +228,7 @@ export default function CountsPage() {
               <label>
                 Fornitore
                 <select
+                  name="suppliers"
                   multiple
                   value={filters.suppliers}
                   onChange={(event) => setSelected("suppliers", event.target.selectedOptions)}

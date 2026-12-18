@@ -225,6 +225,7 @@ export default function ExpensesPage() {
             Categoria
             <span className="expense-category-add">
               <select
+                name="category"
                 required
                 value={form.category}
                 onChange={(event) => setForm({ ...form, category: event.target.value })}
@@ -250,6 +251,7 @@ export default function ExpensesPage() {
               Nuova categoria
               <span className="expense-new-category">
                 <input
+                  name="new_category"
                   value={newCategory}
                   onChange={(event) => setNewCategory(event.target.value)}
                   placeholder="Es. Utenze"
@@ -263,6 +265,7 @@ export default function ExpensesPage() {
           <label>
             Descrizione
             <input
+              name="description"
               required
               value={form.description}
               onChange={(event) => setForm({ ...form, description: event.target.value })}
@@ -272,6 +275,7 @@ export default function ExpensesPage() {
           <label>
             Importo €
             <input
+              name="total_amount"
               required
               type="number"
               min="0.01"
@@ -283,6 +287,7 @@ export default function ExpensesPage() {
           <label>
             Data documento
             <input
+              name="document_date"
               required
               type="date"
               value={form.document_date}
@@ -292,6 +297,7 @@ export default function ExpensesPage() {
           <label>
             Scadenza
             <input
+              name="due_date"
               type="date"
               min={form.document_date}
               value={form.due_date}
@@ -300,6 +306,7 @@ export default function ExpensesPage() {
           </label>
           <label className="notification-control">
             <input
+              name="notifications_enabled"
               type="checkbox"
               checked={form.notifications_enabled}
               onChange={(event) => setForm({ ...form, notifications_enabled: event.target.checked })}
@@ -309,6 +316,7 @@ export default function ExpensesPage() {
           <label className="expense-notes">
             Note
             <input
+              name="notes"
               value={form.notes}
               onChange={(event) => setForm({ ...form, notes: event.target.value })}
               placeholder="Facoltative"

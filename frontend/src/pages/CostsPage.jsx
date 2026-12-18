@@ -144,6 +144,7 @@ export default function CostsPage() {
           <label>
             Categoria
             <select
+              name="category"
               required
               value={form.category}
               onChange={(event) => update("category", event.target.value)}
@@ -158,7 +159,11 @@ export default function CostsPage() {
           </label>
           <label>
             Fornitore
-            <select value={form.supplier} onChange={(event) => update("supplier", event.target.value)}>
+            <select
+              name="supplier"
+              value={form.supplier}
+              onChange={(event) => update("supplier", event.target.value)}
+            >
               <option value="">Spesa senza fornitore</option>
               {suppliers.map((supplier) => (
                 <option key={supplier.id} value={supplier.id}>
@@ -170,6 +175,7 @@ export default function CostsPage() {
           <label>
             Descrizione
             <input
+              name="description"
               required
               value={form.description}
               onChange={(event) => update("description", event.target.value)}
@@ -179,6 +185,7 @@ export default function CostsPage() {
           <label>
             Numero documento
             <input
+              name="document_number"
               value={form.document_number}
               onChange={(event) => update("document_number", event.target.value)}
             />
@@ -186,6 +193,7 @@ export default function CostsPage() {
           <label>
             Data documento
             <input
+              name="document_date"
               required
               type="date"
               value={form.document_date}
@@ -195,6 +203,7 @@ export default function CostsPage() {
           <label>
             Scadenza pagamento
             <input
+              name="due_date"
               type="date"
               value={form.due_date}
               onChange={(event) => update("due_date", event.target.value)}
@@ -203,6 +212,7 @@ export default function CostsPage() {
           <label>
             Imponibile €
             <input
+              name="taxable_amount"
               required
               min="0"
               step="0.01"
@@ -214,6 +224,7 @@ export default function CostsPage() {
           <label>
             IVA €
             <input
+              name="tax_amount"
               required
               min="0"
               step="0.01"
@@ -223,11 +234,12 @@ export default function CostsPage() {
             />
           </label>
           <label className="cost-total">
-            Totale €<input required readOnly value={form.total_amount} />
+            Totale €<input name="total_amount" required readOnly value={form.total_amount} />
           </label>
           <label className="cost-notes">
             Note
             <input
+              name="notes"
               value={form.notes}
               onChange={(event) => update("notes", event.target.value)}
               placeholder="Facoltative"

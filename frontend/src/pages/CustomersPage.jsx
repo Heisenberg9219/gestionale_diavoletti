@@ -168,6 +168,7 @@ export default function CustomersPage() {
           <label>
             Nome
             <input
+              name="first_name"
               required
               value={form.first_name}
               onChange={(event) => update("first_name", event.target.value)}
@@ -176,6 +177,7 @@ export default function CustomersPage() {
           <label>
             Cognome
             <input
+              name="last_name"
               required
               value={form.last_name}
               onChange={(event) => update("last_name", event.target.value)}
@@ -184,6 +186,7 @@ export default function CustomersPage() {
           <label>
             Data di nascita
             <input
+              name="birth_date"
               type="date"
               value={form.birth_date}
               onChange={(event) => update("birth_date", event.target.value)}
@@ -192,6 +195,7 @@ export default function CustomersPage() {
           <label>
             Email
             <input
+              name="email"
               type="email"
               value={form.email}
               onChange={(event) => update("email", event.target.value)}
@@ -199,11 +203,15 @@ export default function CustomersPage() {
           </label>
           <label>
             Telefono
-            <input value={form.phone} onChange={(event) => update("phone", event.target.value)} />
+            <input
+              name="phone"
+              value={form.phone}
+              onChange={(event) => update("phone", event.target.value)}
+            />
           </label>
           <label>
             Città
-            <input value={form.city} onChange={(event) => update("city", event.target.value)} />
+            <input name="city" value={form.city} onChange={(event) => update("city", event.target.value)} />
           </label>
           <div className="inline-form-actions">
             <button type="button" className="secondary-action" onClick={() => setFormOpen(false)}>

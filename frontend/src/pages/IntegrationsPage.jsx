@@ -167,6 +167,7 @@ export default function IntegrationsPage() {
           <label className="integration-name">
             Nome integrazione
             <input
+              name="name"
               required
               value={form.name}
               onChange={(event) => update("name", event.target.value)}
@@ -176,6 +177,7 @@ export default function IntegrationsPage() {
           <label className="integration-code">
             Codice
             <input
+              name="code"
               required
               value={form.code}
               onChange={(event) => update("code", event.target.value)}
@@ -185,6 +187,7 @@ export default function IntegrationsPage() {
           <label className="integration-domain">
             Dominio Shopify
             <input
+              name="shop_domain"
               required
               value={form.shop_domain}
               onChange={(event) => update("shop_domain", event.target.value)}
@@ -194,6 +197,7 @@ export default function IntegrationsPage() {
           <label className="integration-api">
             Versione API
             <input
+              name="api_version"
               required
               value={form.api_version}
               onChange={(event) => update("api_version", event.target.value)}
@@ -202,6 +206,7 @@ export default function IntegrationsPage() {
           <label className="integration-prefix">
             Prefisso credenziali
             <input
+              name="credentials_env_prefix"
               required
               value={form.credentials_env_prefix}
               onChange={(event) => update("credentials_env_prefix", event.target.value)}
@@ -211,6 +216,7 @@ export default function IntegrationsPage() {
           <label className="integration-location">
             Sede vendite online
             <select
+              name="default_sale_location"
               value={form.default_sale_location}
               onChange={(event) => update("default_sale_location", event.target.value)}
             >
@@ -224,6 +230,7 @@ export default function IntegrationsPage() {
           </label>
           <label className="notification-control">
             <input
+              name="is_active"
               type="checkbox"
               checked={form.is_active}
               onChange={(event) => update("is_active", event.target.checked)}

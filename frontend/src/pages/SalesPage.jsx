@@ -392,6 +392,7 @@ export default function SalesPage({ onResumeSale, onNavigate, canManageOpenSales
         <label className="sales-search">
           <Search size={18} />
           <input
+            name="search"
             value={filters.search}
             onChange={(event) => updateFilter("search", event.target.value)}
             placeholder="Cerca scontrino, cliente, marca, SKU o barcode"

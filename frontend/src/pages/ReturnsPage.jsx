@@ -397,6 +397,8 @@ export default function ReturnsPage({
                       <label className="return-reason">
                         <span>Motivo dell'annullamento</span>
                         <input
+                          name="reason"
+                          required
                           autoFocus
                           value={cancelReason}
                           maxLength={200}

@@ -193,6 +193,7 @@ export default function GiftListsPage() {
           <label>
             Titolo lista
             <input
+              name="title"
               required
               value={form.title}
               onChange={(event) => update("title", event.target.value)}
@@ -202,6 +203,7 @@ export default function GiftListsPage() {
           <label>
             Nome beneficiario
             <input
+              name="beneficiary_first_name"
               required
               value={form.beneficiary_first_name}
               onChange={(event) => update("beneficiary_first_name", event.target.value)}
@@ -210,6 +212,7 @@ export default function GiftListsPage() {
           <label>
             Cognome beneficiario
             <input
+              name="beneficiary_last_name"
               required
               value={form.beneficiary_last_name}
               onChange={(event) => update("beneficiary_last_name", event.target.value)}
@@ -218,6 +221,7 @@ export default function GiftListsPage() {
           <label>
             Tipo
             <select
+              name="list_type"
               value={form.list_type}
               onChange={(event) => {
                 update("list_type", event.target.value);
@@ -231,6 +235,7 @@ export default function GiftListsPage() {
           <label>
             Modalità
             <select
+              name="mode"
               value={form.mode}
               disabled={form.list_type === "BIRTH"}
               onChange={(event) => update("mode", event.target.value)}
@@ -242,6 +247,7 @@ export default function GiftListsPage() {
           <label>
             Sede
             <select
+              name="location"
               required
               value={form.location}
               onChange={(event) => update("location", event.target.value)}
@@ -257,6 +263,7 @@ export default function GiftListsPage() {
           <label>
             Data evento
             <input
+              name="event_date"
               type="date"
               value={form.event_date}
               onChange={(event) => update("event_date", event.target.value)}
@@ -264,7 +271,11 @@ export default function GiftListsPage() {
           </label>
           <label>
             Cliente registrato
-            <select value={form.customer} onChange={(event) => update("customer", event.target.value)}>
+            <select
+              name="customer"
+              value={form.customer}
+              onChange={(event) => update("customer", event.target.value)}
+            >
               <option value="">Non associare un cliente</option>
               {customers.map((customer) => (
                 <option key={customer.id} value={customer.id}>
@@ -276,6 +287,7 @@ export default function GiftListsPage() {
           <label>
             Telefono
             <input
+              name="contact_phone"
               value={form.contact_phone}
               onChange={(event) => update("contact_phone", event.target.value)}
             />
@@ -283,6 +295,7 @@ export default function GiftListsPage() {
           <label>
             Email
             <input
+              name="contact_email"
               type="email"
               value={form.contact_email}
               onChange={(event) => update("contact_email", event.target.value)}
@@ -290,6 +303,7 @@ export default function GiftListsPage() {
           </label>
           <label className="notification-control">
             <input
+              name="notifications_enabled"
               type="checkbox"
               checked={form.notifications_enabled}
               onChange={(event) => update("notifications_enabled", event.target.checked)}
@@ -299,6 +313,7 @@ export default function GiftListsPage() {
           <label className="gift-list-notes">
             Note
             <input
+              name="notes"
               value={form.notes}
               onChange={(event) => update("notes", event.target.value)}
               placeholder="Facoltative"

@@ -67,4 +67,8 @@ jobs:
           cache: npm
           cache-dependency-path: frontend/package-lock.json
       - run: npm ci
+      - name: Controllo dello stile
+        run: npm run lint
+      - name: Test del frontend
+        run: npm test
       - run: npm run build

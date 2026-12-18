@@ -256,6 +256,7 @@ export default function LoyaltyPage() {
           <label>
             Nome raccolta
             <input
+              name="name"
               required
               value={rule.name}
               onChange={(event) => setRule({ ...rule, name: event.target.value })}
@@ -264,6 +265,7 @@ export default function LoyaltyPage() {
           <label>
             Spesa ogni €
             <input
+              name="spend_block_amount"
               required
               type="number"
               min="0.01"
@@ -275,6 +277,7 @@ export default function LoyaltyPage() {
           <label>
             Punti assegnati
             <input
+              name="points_per_block"
               required
               type="number"
               min="1"
@@ -287,6 +290,7 @@ export default function LoyaltyPage() {
               <label>
                 Inizio
                 <input
+                  name="valid_from"
                   required
                   type="datetime-local"
                   value={rule.valid_from}
@@ -296,6 +300,7 @@ export default function LoyaltyPage() {
               <label>
                 Fine facoltativa
                 <input
+                  name="valid_until"
                   type="datetime-local"
                   value={rule.valid_until}
                   onChange={(event) => setRule({ ...rule, valid_until: event.target.value })}
@@ -314,6 +319,7 @@ export default function LoyaltyPage() {
           <label>
             Nome premio
             <input
+              name="name"
               required
               value={reward.name}
               onChange={(event) => setReward({ ...reward, name: event.target.value })}
@@ -322,6 +328,7 @@ export default function LoyaltyPage() {
           <label>
             Tipo
             <select
+              name="reward_type"
               value={reward.reward_type}
               onChange={(event) => setReward({ ...reward, reward_type: event.target.value })}
             >
@@ -332,6 +339,7 @@ export default function LoyaltyPage() {
           <label>
             Costo punti
             <input
+              name="points_cost"
               required
               type="number"
               min="1"
@@ -343,6 +351,7 @@ export default function LoyaltyPage() {
             <label>
               Valore €
               <input
+                name="fixed_amount"
                 required
                 type="number"
                 min="0.01"
@@ -355,6 +364,7 @@ export default function LoyaltyPage() {
             <label>
               Percentuale
               <input
+                name="percentage"
                 required
                 type="number"
                 min="0.01"
@@ -368,6 +378,7 @@ export default function LoyaltyPage() {
           <label>
             Scadenza giorni
             <input
+              name="validity_days"
               required
               type="number"
               min="1"
@@ -386,6 +397,7 @@ export default function LoyaltyPage() {
           <label>
             Cliente selezionato
             <select
+              name="customer"
               required
               value={issue.customer}
               onChange={(event) => setIssue({ ...issue, customer: event.target.value })}
@@ -401,6 +413,7 @@ export default function LoyaltyPage() {
           <label>
             Premio personale
             <select
+              name="definition"
               required
               value={issue.definition}
               onChange={(event) => setIssue({ ...issue, definition: event.target.value })}
@@ -424,6 +437,7 @@ export default function LoyaltyPage() {
           <label>
             Nome promozione
             <input
+              name="name"
               required
               value={promo.name}
               onChange={(event) => setPromo({ ...promo, name: event.target.value })}
@@ -432,6 +446,7 @@ export default function LoyaltyPage() {
           <label>
             Sconto percentuale
             <input
+              name="percentage"
               required
               type="number"
               min="0.01"
@@ -444,6 +459,7 @@ export default function LoyaltyPage() {
           <label>
             Inizio
             <input
+              name="valid_from"
               required
               type="datetime-local"
               value={promo.valid_from}
@@ -453,6 +469,7 @@ export default function LoyaltyPage() {
           <label>
             Fine
             <input
+              name="valid_until"
               required
               type="datetime-local"
               value={promo.valid_until}

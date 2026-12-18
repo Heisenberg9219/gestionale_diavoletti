@@ -405,6 +405,8 @@ export default function ReordersPage() {
                         Pezzi arrivati <small>vengono caricati in {item.location_name}</small>
                       </span>
                       <input
+                        name="quantity"
+                        required
                         autoFocus
                         inputMode="numeric"
                         value={arrival.quantity}

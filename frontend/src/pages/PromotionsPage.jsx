@@ -212,6 +212,7 @@ export default function PromotionsPage() {
           <label>
             Nome promozione
             <input
+              name="name"
               required
               value={form.name}
               onChange={(event) => setForm({ ...form, name: event.target.value })}
@@ -221,6 +222,7 @@ export default function PromotionsPage() {
           <label>
             Tipo campagna
             <select
+              name="campaign_type"
               value={form.campaign_type}
               onChange={(event) => setForm({ ...form, campaign_type: event.target.value })}
             >
@@ -231,6 +233,7 @@ export default function PromotionsPage() {
           <label>
             Tipo sconto
             <select
+              name="discount_type"
               value={form.discount_type}
               onChange={(event) => setForm({ ...form, discount_type: event.target.value })}
             >
@@ -240,7 +243,11 @@ export default function PromotionsPage() {
           </label>
           <label>
             Marca
-            <select value={form.brand} onChange={(event) => setForm({ ...form, brand: event.target.value })}>
+            <select
+              name="brand"
+              value={form.brand}
+              onChange={(event) => setForm({ ...form, brand: event.target.value })}
+            >
               <option value="">Tutto il catalogo</option>
               {brands.map((brand) => (
                 <option key={brand.id} value={brand.id}>
@@ -252,6 +259,7 @@ export default function PromotionsPage() {
           <label>
             {form.discount_type === "PERCENTAGE" ? "Sconto %" : "Sconto €"}
             <input
+              name="value"
               required
               type="number"
               min="0.01"
@@ -264,6 +272,7 @@ export default function PromotionsPage() {
           <label>
             Inizio
             <input
+              name="valid_from"
               required
               type="datetime-local"
               value={form.valid_from}
@@ -273,6 +282,7 @@ export default function PromotionsPage() {
           <label>
             Fine
             <input
+              name="valid_until"
               required
               type="datetime-local"
               value={form.valid_until}
@@ -282,6 +292,7 @@ export default function PromotionsPage() {
           <label className="promotion-notes">
             Note
             <input
+              name="notes"
               value={form.notes}
               onChange={(event) => setForm({ ...form, notes: event.target.value })}
               placeholder="Facoltative"

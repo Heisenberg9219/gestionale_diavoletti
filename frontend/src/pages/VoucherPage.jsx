@@ -206,6 +206,7 @@ export default function VoucherPage() {
           <label>
             Valore iniziale
             <input
+              name="initial_amount"
               required
               min="0.01"
               step="0.01"
@@ -218,6 +219,7 @@ export default function VoucherPage() {
           <label>
             Incasso
             <select
+              name="payment_method"
               value={form.payment_method}
               onChange={(event) => update("payment_method", event.target.value)}
             >
@@ -232,6 +234,7 @@ export default function VoucherPage() {
               <label>
                 Nome intestatario
                 <input
+                  name="holder_first_name"
                   value={form.holder_first_name}
                   onChange={(event) => update("holder_first_name", event.target.value)}
                   placeholder="Facoltativo"
@@ -240,6 +243,7 @@ export default function VoucherPage() {
               <label>
                 Cognome intestatario
                 <input
+                  name="holder_last_name"
                   value={form.holder_last_name}
                   onChange={(event) => update("holder_last_name", event.target.value)}
                   placeholder="Facoltativo"
@@ -250,6 +254,7 @@ export default function VoucherPage() {
           <label>
             Scadenza
             <input
+              name="expires_at"
               type="datetime-local"
               value={form.expires_at}
               onChange={(event) => update("expires_at", event.target.value)}
@@ -257,6 +262,7 @@ export default function VoucherPage() {
           </label>
           <label className="notification-control">
             <input
+              name="notifications_enabled"
               type="checkbox"
               checked={form.notifications_enabled}
               onChange={(event) => update("notifications_enabled", event.target.checked)}
@@ -266,6 +272,7 @@ export default function VoucherPage() {
           <label className="voucher-notes">
             Note
             <input
+              name="notes"
               value={form.notes}
               onChange={(event) => update("notes", event.target.value)}
               placeholder="Facoltative"

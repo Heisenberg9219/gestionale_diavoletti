@@ -341,6 +341,7 @@ export default function CashPage({ onNavigate }) {
                     <label>
                       Contante contato
                       <input
+                        name="counted_cash_amount"
                         required
                         inputMode="decimal"
                         value={countedAmount}
@@ -395,6 +396,7 @@ export default function CashPage({ onNavigate }) {
               <label>
                 Codice registratore
                 <input
+                  name="code"
                   required
                   value={registerCode}
                   onChange={(event) => setRegisterCode(event.target.value)}
@@ -403,6 +405,7 @@ export default function CashPage({ onNavigate }) {
               <label>
                 Nome registratore
                 <input
+                  name="name"
                   required
                   value={registerName}
                   onChange={(event) => setRegisterName(event.target.value)}
@@ -411,6 +414,7 @@ export default function CashPage({ onNavigate }) {
               <label>
                 Sede
                 <select
+                  name="location"
                   required
                   value={registerLocation}
                   onChange={(event) => setRegisterLocation(event.target.value)}
@@ -433,6 +437,7 @@ export default function CashPage({ onNavigate }) {
               <label>
                 Registratore
                 <select
+                  name="cash_register"
                   required
                   value={selectedRegister}
                   onChange={(event) => setSelectedRegister(event.target.value)}
@@ -448,6 +453,7 @@ export default function CashPage({ onNavigate }) {
               <label>
                 Fondo iniziale
                 <input
+                  name="opening_cash_amount"
                   required
                   inputMode="decimal"
                   value={openingAmount}

@@ -189,6 +189,7 @@ export default function UsersRolesPage({ currentUser }) {
           <label>
             Nome
             <input
+              name="first_name"
               required
               value={form.first_name}
               onChange={(event) => update("first_name", event.target.value)}
@@ -197,6 +198,7 @@ export default function UsersRolesPage({ currentUser }) {
           <label>
             Cognome
             <input
+              name="last_name"
               required
               value={form.last_name}
               onChange={(event) => update("last_name", event.target.value)}
@@ -205,6 +207,7 @@ export default function UsersRolesPage({ currentUser }) {
           <label>
             Email
             <input
+              name="email"
               required
               type="email"
               value={form.email}
@@ -214,6 +217,7 @@ export default function UsersRolesPage({ currentUser }) {
           <label>
             Ruolo
             <select
+              name="role_names"
               value={form.role_names[0]}
               onChange={(event) => update("role_names", [event.target.value])}
             >
@@ -227,6 +231,7 @@ export default function UsersRolesPage({ currentUser }) {
           <label>
             Password {editing && "(lascia vuoto per non cambiarla)"}
             <input
+              name="password"
               required={!editing}
               minLength="8"
               type="password"
