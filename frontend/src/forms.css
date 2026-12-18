@@ -11,11 +11,22 @@ textarea[aria-invalid="true"],
   border-color: var(--red, #e80017) !important;
   box-shadow: 0 0 0 3px rgba(232, 0, 23, 0.12) !important;
 }
+[data-error-host] {
+  position: relative;
+}
+/* La scritta sta sotto al campo senza occupare spazio nella riga: così i campi
+   restano sempre allineati (la posizione esatta la calcola formValidation.js). */
 .field-error {
+  position: absolute;
+  top: 100%;
+  left: 0;
+  z-index: 1;
   display: block;
-  /* Nelle righe a griglia (es. righe d'ordine) la scritta va sotto, su tutta la riga. */
-  grid-column: 1 / -1;
-  margin-top: 4px;
+  box-sizing: border-box;
+  max-width: 100%;
+  margin: 0;
+  padding: 0;
+  pointer-events: none;
   color: var(--red-dark, #b80012);
   font-size: 12px;
   font-weight: 700;

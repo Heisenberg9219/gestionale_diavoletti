@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { readFileSync } from "node:fs";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { REQUIRED_MESSAGE, installFormValidation, showServerFieldErrors } from "../formValidation";
 
@@ -109,5 +110,24 @@ describe("errori del server", () => {
       "Esiste già un fornitore con questa partita IVA.",
       "Il prezzo di vendita deve essere maggiore di zero.",
     ]);
+  });
+});
+
+describe("allineamento dei campi", () => {
+  it("la scritta rossa non occupa spazio nella riga e lo spazio torna com'era", async () => {
+    const { form } = renderForm(
+      `<label>Nome<input name="first_name" required /></label><label>Cognome<input name="last_name" /></label>`,
+    );
+    form.style.rowGap = "4px";
+    await flush();
+    submit(form);
+    const note = form.querySelector(".field-error");
+    expect(note.parentElement.hasAttribute("data-error-host")).toBe(true);
+    const css = readFileSync("src/forms.css", "utf8");
+    expect(css).toMatch(/\.field-error \{[^}]*position: absolute/);
+    const input = form.querySelector("[name=first_name]");
+    input.value = "Anna";
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+    expect(form.style.rowGap).toBe("4px");
   });
 });

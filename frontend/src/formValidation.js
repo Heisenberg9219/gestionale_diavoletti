@@ -41,7 +41,13 @@ function isRequired(control) {
 // restano sulla stessa riga (il testo resta lo stesso nodo, React continua ad aggiornarlo).
 function markRequired(control) {
   const label = labelOf(control);
-  if (!label || label.querySelector(":scope .required-mark")) return;
+  if (!label) return;
+  const existing = label.querySelector(":scope .required-mark");
+  if (existing) {
+    // Se l'asterisco è finito da solo (es. React ha ridisegnato il nome), lo riattacchiamo.
+    if (existing.parentElement !== label) return;
+    existing.remove();
+  }
   const mark = document.createElement("span");
   mark.className = "required-mark";
   mark.setAttribute("aria-hidden", "true");
@@ -89,27 +95,127 @@ function errorAnchor(control) {
   return node;
 }
 
+// La scritta rossa non deve mai spostare i campi: la appoggiamo "sopra" lo
+// spazio sotto al campo (posizione assoluta) e, se lo spazio non basta,
+// allarghiamo in modo uguale tutta la riga (spazio tra le righe o margine
+// in fondo al modulo). Così i campi della stessa riga restano allineati.
+const activeNotes = new Set();
+const spacedContainers = new Map();
+
+function noteHost(anchor) {
+  return anchor.parentElement;
+}
+
+// Il contenitore che dispone i campi in righe (la griglia del modulo).
+function rowContainer(host, control) {
+  const label = labelOf(control);
+  return label && label === host ? host.parentElement : host;
+}
+
+function cssNumber(value) {
+  const number = parseFloat(value);
+  return Number.isFinite(number) ? number : 0;
+}
+
+function restoreContainer(container) {
+  const saved = spacedContainers.get(container);
+  if (!saved) return;
+  container.style.rowGap = saved.rowGap;
+  container.style.paddingBottom = saved.paddingBottom;
+  spacedContainers.delete(container);
+}
+
+export function layoutFieldErrors() {
+  if (typeof window === "undefined" || !window.getComputedStyle) return;
+  // Le note rimaste orfane (modulo chiuso) non contano più.
+  activeNotes.forEach((note) => {
+    if (!note.isConnected) activeNotes.delete(note);
+  });
+  // 1. Larghezza e altezza di ogni scritta.
+  const needed = new Map();
+  activeNotes.forEach((note) => {
+    const { anchor, container } = note.__layout;
+    note.style.left = `${anchor.offsetLeft}px`;
+    note.style.width = `${anchor.offsetWidth}px`;
+    const space = note.offsetHeight + 16;
+    needed.set(container, Math.max(needed.get(container) || 0, space));
+  });
+  // 2. Spazio tra le righe e in fondo: uguale per tutta la griglia.
+  spacedContainers.forEach((_, container) => {
+    if (!needed.has(container)) restoreContainer(container);
+  });
+  needed.forEach((space, container) => {
+    if (!spacedContainers.has(container)) {
+      spacedContainers.set(container, {
+        rowGap: container.style.rowGap,
+        paddingBottom: container.style.paddingBottom,
+      });
+    }
+    const saved = spacedContainers.get(container);
+    container.style.rowGap = saved.rowGap;
+    container.style.paddingBottom = saved.paddingBottom;
+    const style = window.getComputedStyle(container);
+    const rowGap = cssNumber(style.rowGap);
+    const paddingBottom = cssNumber(style.paddingBottom);
+    if (rowGap < space) container.style.rowGap = `${space}px`;
+    if (paddingBottom < space) container.style.paddingBottom = `${space}px`;
+  });
+  // 3. Posizione verticale: subito sotto al campo.
+  activeNotes.forEach((note) => {
+    const { anchor } = note.__layout;
+    note.style.top = `${anchor.offsetTop + anchor.offsetHeight + 4}px`;
+  });
+}
+
+let layoutScheduled = false;
+function scheduleLayout() {
+  if (layoutScheduled) return;
+  layoutScheduled = true;
+  const run = () => {
+    layoutScheduled = false;
+    layoutFieldErrors();
+  };
+  if (typeof requestAnimationFrame === "function") requestAnimationFrame(run);
+  else setTimeout(run, 0);
+}
+
 export function showFieldError(control, message) {
-  clearFieldError(control);
+  clearFieldError(control, { relayout: false });
   control.setAttribute("aria-invalid", "true");
   const note = document.createElement("small");
   note.className = "field-error";
   note.setAttribute("role", "alert");
   note.textContent = message;
   const anchor = errorAnchor(control);
+  const host = noteHost(anchor);
+  host.setAttribute("data-error-host", "");
   anchor.insertAdjacentElement("afterend", note);
+  note.__layout = { anchor, host, container: rowContainer(host, control) || host };
+  activeNotes.add(note);
   control.__fieldError = note;
+  layoutFieldErrors();
 }
 
-export function clearFieldError(control) {
+export function clearFieldError(control, { relayout = true } = {}) {
   control.removeAttribute("aria-invalid");
-  control.__fieldError?.remove();
+  const note = control.__fieldError;
+  if (note) {
+    activeNotes.delete(note);
+    note.remove();
+  }
   control.__fieldError = null;
+  if (relayout) layoutFieldErrors();
 }
 
 function clearFormErrors(form) {
-  form.querySelectorAll("[aria-invalid='true']").forEach(clearFieldError);
-  form.querySelectorAll(".field-error").forEach((note) => note.remove());
+  form
+    .querySelectorAll("[aria-invalid='true']")
+    .forEach((control) => clearFieldError(control, { relayout: false }));
+  form.querySelectorAll(".field-error").forEach((note) => {
+    activeNotes.delete(note);
+    note.remove();
+  });
+  layoutFieldErrors();
 }
 
 function valueOf(control) {
@@ -234,6 +340,7 @@ export function installFormValidation() {
     requestAnimationFrame(() => {
       scheduled = false;
       refreshMarks(document);
+      if (activeNotes.size) layoutFieldErrors();
     });
   });
   observer.observe(document.body, {
@@ -242,5 +349,6 @@ export function installFormValidation() {
     attributes: true,
     attributeFilter: ["required", "data-required", "disabled"],
   });
+  window.addEventListener("resize", scheduleLayout);
   refreshMarks(document);
 }
