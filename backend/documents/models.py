@@ -75,7 +75,9 @@ class BusinessDocument(UUIDTimeStampedModel):
         choices=Status.choices,
         default=Status.DRAFT,
     )
-    number = models.CharField(max_length=80, blank=True)
+    # default="": questi campi stanno nelle regole di unicità; senza un default
+    # l'API li pretenderebbe sempre, anche quando la schermata non li chiede.
+    number = models.CharField(max_length=80, blank=True, default="")
     document_date = models.DateField()
     registered_at = models.DateTimeField(null=True, blank=True)
     issued_at = models.DateTimeField(null=True, blank=True)
@@ -95,8 +97,8 @@ class BusinessDocument(UUIDTimeStampedModel):
         decimal_places=2,
         default=Decimal("0.00"),
     )
-    counterparty_name = models.CharField(max_length=200, blank=True)
-    counterparty_vat_number = models.CharField(max_length=32, blank=True)
+    counterparty_name = models.CharField(max_length=200, blank=True, default="")
+    counterparty_vat_number = models.CharField(max_length=32, blank=True, default="")
     counterparty_tax_code = models.CharField(max_length=32, blank=True)
     source_type = models.CharField(max_length=64, blank=True)
     source_id = models.UUIDField(null=True, blank=True)

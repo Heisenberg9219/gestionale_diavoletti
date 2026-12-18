@@ -299,40 +299,62 @@ def document_viewset(base):
     base_serializer = base.serializer_class
 
     class BusinessDocumentSerializer(base_serializer):
-        """Restituisce un messaggio utile invece del vincolo tecnico del database."""
+        """Restituisce un messaggio utile invece del vincolo tecnico del database.
+
+        Le regole sono le stesse del database: un documento emesso ha un numero
+        unico per tipologia; uno ricevuto (fattura del fornitore) solo per lo
+        stesso fornitore. I documenti annullati non bloccano il numero.
+        """
 
         def get_validators(self):
             return [
                 validator
                 for validator in super().get_validators()
-                if not (
-                    isinstance(validator, UniqueTogetherValidator)
-                    and set(validator.fields) == {"document_type", "number"}
-                )
+                if not (isinstance(validator, UniqueTogetherValidator) and "number" in validator.fields)
             ]
 
         def validate(self, attributes):
             attributes = super().validate(attributes)
-            document_type = attributes.get("document_type") or getattr(self.instance, "document_type", None)
-            number = str(attributes.get("number", getattr(self.instance, "number", "")) or "").strip()
+
+            def current(name, default=""):
+                return attributes.get(name, getattr(self.instance, name, default))
+
+            document_type = current("document_type", None)
+            number = str(current("number") or "").strip()
             if not document_type or not number:
                 return attributes
+            from documents.models import DocumentType
 
-            existing = BusinessDocument.objects.filter(
-                document_type=document_type,
-                number__iexact=number,
+            direction = current("direction") or document_type.direction
+            if direction not in {DocumentType.Direction.INCOMING, DocumentType.Direction.OUTGOING}:
+                return attributes
+            existing = BusinessDocument.objects.filter(document_type=document_type, number__iexact=number).exclude(
+                status=BusinessDocument.Status.CANCELLED
             )
+            incoming = direction == DocumentType.Direction.INCOMING
+            if incoming:
+                existing = existing.filter(
+                    direction=DocumentType.Direction.INCOMING,
+                    counterparty_name__iexact=str(current("counterparty_name") or "").strip(),
+                    counterparty_vat_number__iexact=str(current("counterparty_vat_number") or "").strip(),
+                )
+            else:
+                existing = existing.filter(direction=DocumentType.Direction.OUTGOING)
             if self.instance:
                 existing = existing.exclude(pk=self.instance.pk)
             existing = existing.first()
             if existing:
-                status = "annullata" if existing.status == BusinessDocument.Status.CANCELLED else "già registrata"
                 supplier = f" di {existing.counterparty_name}" if existing.counterparty_name else ""
+                rule = (
+                    "Lo stesso fornitore non può avere due fatture con lo stesso numero"
+                    if incoming
+                    else "Il numero deve essere unico per ogni tipo di documento"
+                )
                 raise serializers.ValidationError({
                     "number": (
                         f"Esiste già una {existing.document_type.name.lower()} n. {number}{supplier}, "
-                        f"attualmente {status}. Il numero deve essere unico per ogni tipo di documento: "
-                        "ripristina il documento esistente oppure inserisci il numero corretto."
+                        f"caricata il {existing.created_at:%d/%m/%Y}. {rule}: "
+                        "apri quella già presente oppure correggi il numero."
                     )
                 })
             return attributes

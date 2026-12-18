@@ -91,7 +91,9 @@ def translate(field, message, code=None):
         return "Numero troppo grande."
     if code == "empty":
         return "Scegli almeno un elemento."
-    if code == "invalid":
+    # Solo i messaggi brevi e generici di Django/DRF vengono riscritti: una
+    # spiegazione scritta da noi (es. "Esiste già una fattura n. ...") resta com'è.
+    if code == "invalid" and len(text) <= 140:
         lowered = text.lower()
         if "email" in lowered:
             return "Inserisci un indirizzo email valido."
