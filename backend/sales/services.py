@@ -111,8 +111,19 @@ def other_cash_income_total(cash_session):
     return contributions + vouchers
 
 
+def cash_refunds_total(cash_session):
+    """Contanti restituiti ai clienti dai resi confermati in questa sessione."""
+    from returns.models import CustomerReturn
+
+    return CustomerReturn.objects.filter(
+        cash_session=cash_session,
+        status=CustomerReturn.Status.CONFIRMED,
+    ).aggregate(total=Sum("cash_refund_amount"))["total"] or Decimal("0.00")
+
+
 def expected_cash_for_session(cash_session):
-    """Contante atteso nel cassetto: fondo iniziale, vendite confermate in contanti e altri incassi."""
+    """Contante atteso nel cassetto: fondo iniziale, vendite confermate in contanti e altri incassi,
+    meno i rimborsi in contanti fatti ai clienti."""
     cash_sales = SalePayment.objects.filter(
         sale__cash_session=cash_session,
         sale__status=Sale.Status.CONFIRMED,
@@ -131,6 +142,7 @@ def expected_cash_for_session(cash_session):
         + cash_sales
         + exchange_cash
         + other_cash_income_total(cash_session)
+        - cash_refunds_total(cash_session)
     ).quantize(
         Decimal("0.01"),
         rounding=ROUND_HALF_UP,

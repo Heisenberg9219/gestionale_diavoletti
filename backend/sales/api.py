@@ -45,7 +45,7 @@ class CashSessionViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, views
 
 
 class SaleViewSet(viewsets.ModelViewSet):
-    queryset = Sale.objects.select_related("cash_session__cash_register", "customer", "location").prefetch_related("lines__variant__product__brand", "payments", "exchanges", "item_exchanges__lines", "item_exchanges__voucher", "item_exchanges__created_by")
+    queryset = Sale.objects.select_related("cash_session__cash_register", "customer", "location").prefetch_related("lines__variant__product__brand", "payments", "exchanges", "item_exchanges__lines", "item_exchanges__voucher", "item_exchanges__created_by", "customer_returns")
     serializer_class = SaleSerializer; permission_classes = (IsBusinessOperator,)
     filter_backends = (filters.SearchFilter, filters.OrderingFilter)
     search_fields = (

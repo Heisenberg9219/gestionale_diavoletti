@@ -362,8 +362,12 @@
 .return-actions .return-confirm {
   margin-top: 0;
 }
+.return-actions:has(.return-cash) {
+  grid-template-columns: repeat(3, 1fr);
+}
 @media (max-width: 760px) {
-  .return-actions {
+  .return-actions,
+  .return-actions:has(.return-cash) {
     grid-template-columns: 1fr;
   }
 }

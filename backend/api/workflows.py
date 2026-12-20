@@ -548,7 +548,13 @@ def return_viewset(base):
         from .factories import serializer_for
         return Response(serializer_for(type(obj))(obj).data)
     @action(detail=True,methods=("post",))
-    def confirm(self,request,pk=None): return Response(self.get_serializer(confirm_customer_return(customer_return=self.get_object(),confirmed_by=request.user)).data)
+    def confirm(self,request,pk=None):
+        # refund_method: "VOUCHER" (buono, predefinito) o "CASH" (contanti dalla cassa aperta oggi).
+        from sales.models import CashSession
+        session_id=request.data.get("cash_session")
+        session=get_object_or_404(CashSession,pk=session_id) if session_id else None
+        obj=confirm_customer_return(customer_return=self.get_object(),confirmed_by=request.user,refund_method=request.data.get("refund_method") or None,cash_session=session)
+        return Response(self.get_serializer(obj).data)
     @action(detail=True,methods=("post",))
     def cancel(self,request,pk=None):
         customer_return=self.get_object()

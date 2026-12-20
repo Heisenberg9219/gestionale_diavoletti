@@ -31,7 +31,15 @@ class OverviewAPIView(APIView):
         )
         # I cambi del giorno contano solo per la differenza incassata.
         exchanges = exchange_totals(exchanges_in_period(today, today))
-        revenue = (sales.aggregate(value=Sum("final_total_amount"))["value"] or Decimal("0.00")) + exchanges["charged"]
+        # I rimborsi in contanti di oggi abbassano l'incasso di oggi.
+        from returns.services import cash_refunds_in_period
+
+        refunds = cash_refunds_in_period(today, today)
+        revenue = (
+            (sales.aggregate(value=Sum("final_total_amount"))["value"] or Decimal("0.00"))
+            + exchanges["charged"]
+            - refunds["cash"]
+        )
         units = (SaleLine.objects.filter(sale__in=sales).aggregate(value=Sum("quantity"))["value"] or 0) + exchanges["units"]
 
         recent_sales = []

@@ -66,21 +66,40 @@ def _exchanges(date_from, date_to, filters):
     return exchange_totals(queryset)
 
 
+def _cash_refunds(date_from, date_to, filters):
+    """Rimborsi in contanti del periodo: si fanno al banco, contano nel giorno del reso."""
+    from returns.services import cash_refunds_in_period
+
+    channels = filters.get("channel")
+    if channels and "POS" not in channels:
+        return {"cash": Decimal("0.00"), "cost": Decimal("0.00"), "units": 0}
+    return cash_refunds_in_period(date_from, date_to, filters.get("location_ids"))
+
+
 def _metric_value(widget, sales, date_from, date_to):
     if widget.metric == ReportWidget.Metric.SALES:
         return sales.count()
     if widget.metric == ReportWidget.Metric.REVENUE:
         revenue = sales.aggregate(value=Sum("final_total_amount"))["value"] or Decimal("0.00")
-        return revenue + _exchanges(date_from, date_to, widget.filters)["charged"]
+        return (
+            revenue
+            + _exchanges(date_from, date_to, widget.filters)["charged"]
+            - _cash_refunds(date_from, date_to, widget.filters)["cash"]
+        )
     if widget.metric == ReportWidget.Metric.DISCOUNTS:
         return sales.aggregate(value=Sum("discount_amount"))["value"] or Decimal("0.00")
     if widget.metric == ReportWidget.Metric.GROSS_MARGIN:
         totals = sales.aggregate(revenue=Sum("final_total_amount"), cost=Sum("total_cost_amount"))
         margin = (totals["revenue"] or Decimal("0.00")) - (totals["cost"] or Decimal("0.00"))
-        return margin + _exchanges(date_from, date_to, widget.filters)["margin"]
+        refunds = _cash_refunds(date_from, date_to, widget.filters)
+        return margin + _exchanges(date_from, date_to, widget.filters)["margin"] - (refunds["cash"] - refunds["cost"])
     if widget.metric == ReportWidget.Metric.UNITS:
         units = SaleLine.objects.filter(sale__in=sales).aggregate(value=Sum("quantity"))["value"] or 0
-        return units + _exchanges(date_from, date_to, widget.filters)["units"]
+        return (
+            units
+            + _exchanges(date_from, date_to, widget.filters)["units"]
+            - _cash_refunds(date_from, date_to, widget.filters)["units"]
+        )
     if widget.metric == ReportWidget.Metric.RETURNS:
         refunds = modification_returns_excluded(
             CustomerReturn.objects.filter(status=CustomerReturn.Status.CONFIRMED, confirmed_at__date__range=(date_from, date_to))
@@ -122,6 +141,19 @@ def calculate_widget(widget, today=None):
         exchanges = exchanges_in_period(date_from, date_to, widget.filters.get("location_ids")).filter(charged_amount__gt=0)
         for row in exchanges.annotate(bucket=trunc("occurred_at")).values("bucket").annotate(value=Sum("charged_amount")):
             buckets[row["bucket"].date()] = buckets.get(row["bucket"].date(), Decimal("0.00")) + row["value"]
+        # I rimborsi in contanti tolgono incasso nel giorno del reso.
+        refunds = CustomerReturn.objects.filter(
+            status=CustomerReturn.Status.CONFIRMED,
+            cash_refund_amount__gt=0,
+            confirmed_at__date__range=(date_from, date_to),
+        )
+        if widget.filters.get("location_ids"):
+            refunds = refunds.filter(location_id__in=widget.filters["location_ids"])
+        channels = widget.filters.get("channel")
+        if channels and "POS" not in channels:
+            refunds = refunds.none()
+        for row in refunds.annotate(bucket=trunc("confirmed_at")).values("bucket").annotate(value=Sum("cash_refund_amount")):
+            buckets[row["bucket"].date()] = buckets.get(row["bucket"].date(), Decimal("0.00")) - row["value"]
         result["series"] = [{"label": day.isoformat(), "value": str(value)} for day, value in sorted(buckets.items())]
     elif widget.group_by == ReportWidget.GroupBy.CHANNEL:
         grouped = sales.values("channel").annotate(value=Sum("final_total_amount")).order_by("channel")

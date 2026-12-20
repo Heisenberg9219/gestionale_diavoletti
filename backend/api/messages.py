@@ -213,7 +213,7 @@ INTERNAL_CONSTRAINTS = {
     "expense_partial_balance_pos", "expense_status_change_valid", "document_sequence_type_year", "document_source_pair_valid",
     "document_issued_audit", "document_registered_audit", "document_status_change_valid", "notif_active_dedupe_unique",
     "notif_source_pair_valid", "notif_resolved_audit", "notif_delivery_user_unique", "return_number_unique",
-    "return_refund_nonnegative", "return_confirmed_audit", "return_line_amounts_valid", "reorder_ordered_audit",
+    "return_refund_nonnegative", "return_confirmed_audit", "return_cash_refund_within_total", "return_line_amounts_valid", "reorder_ordered_audit",
     "reorder_removed_audit", "reorder_completed_audit", "int_sync_open_dedupe_unique", "int_webhook_event_unique",
     "int_imported_order_unique", "report_widget_daily_snapshot_unique",
 }

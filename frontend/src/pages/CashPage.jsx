@@ -196,7 +196,8 @@ export default function CashPage({ onNavigate }) {
                 ? Number(session.expected_cash_amount)
                 : Number(session.opening_cash_amount || 0) +
                   Number(session.cash_payments_total || 0) +
-                  Number(session.other_cash_total || 0);
+                  Number(session.other_cash_total || 0) -
+                  Number(session.cash_refunds_total || 0);
             const counted = Number(String(countedAmount).replace(",", "."));
             const hasCount = countedAmount.trim() !== "" && Number.isFinite(counted);
             const difference = hasCount ? Math.round((counted - expected) * 100) / 100 : null;
@@ -253,10 +254,19 @@ export default function CashPage({ onNavigate }) {
                     <p>Liste regalo e buoni (contanti)</p>
                     <strong>{euro.format(Number(session.other_cash_total || 0))}</strong>
                   </div>
+                  {Number(session.cash_refunds_total || 0) > 0 && (
+                    <div className="cash-kpi">
+                      <p>Rimborsi resi (contanti)</p>
+                      <strong>−{euro.format(Number(session.cash_refunds_total))}</strong>
+                    </div>
+                  )}
                   <div className="cash-kpi total">
                     <p>Contante previsto</p>
                     <strong>{euro.format(expected)}</strong>
-                    <small>fondo + contanti + buoni</small>
+                    <small>
+                      fondo + contanti + buoni
+                      {Number(session.cash_refunds_total || 0) > 0 ? " − rimborsi" : ""}
+                    </small>
                   </div>
                 </div>
                 <div className="cash-columns">

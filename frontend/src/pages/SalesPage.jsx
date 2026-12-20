@@ -8,6 +8,7 @@ import {
   PlayCircle,
   Search,
   ShoppingBag,
+  Undo2,
   X,
 } from "lucide-react";
 import { downloadFile, request } from "../api";
@@ -250,7 +251,7 @@ function OpenSaleActions({ sale, onChanged }) {
   );
 }
 
-export default function SalesPage({ onResumeSale, onNavigate, canManageOpenSales = false }) {
+export default function SalesPage({ onResumeSale, onNavigate, onReturn, canManageOpenSales = false }) {
   const [filters, setFilters] = useState(initialFilters);
   const [sales, setSales] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -782,12 +783,47 @@ export default function SalesPage({ onResumeSale, onNavigate, canManageOpenSales
               })()
             ) : selected.status === "CONFIRMED" ? (
               <div className="sale-detail-actions">
+                {selected.customer_returns?.length > 0 && (
+                  <div className="sale-detail-returns">
+                    {selected.customer_returns.map((item) => (
+                      <p key={item.id} className="sale-detail-note">
+                        Reso {item.number} del {new Date(item.confirmed_at).toLocaleDateString("it-IT")}:{" "}
+                        {Number(item.cash_refund_amount) > 0
+                          ? `rimborsati ${euro.format(Number(item.cash_refund_amount))} in contanti`
+                          : `buono di ${euro.format(Number(item.total_refund_amount))}`}
+                        {Number(item.cash_refund_amount) > 0 &&
+                        Number(item.total_refund_amount) > Number(item.cash_refund_amount)
+                          ? ` + buono di ${euro.format(Number(item.total_refund_amount) - Number(item.cash_refund_amount))}`
+                          : ""}
+                        .
+                      </p>
+                    ))}
+                    <p className="sale-detail-note">
+                      Incasso netto della vendita:{" "}
+                      <b>
+                        {euro.format(
+                          Number(selected.final_total_amount) -
+                            selected.customer_returns.reduce(
+                              (total, item) => total + Number(item.total_refund_amount),
+                              0,
+                            ),
+                        )}
+                      </b>
+                    </p>
+                  </div>
+                )}
                 <button type="button" className="primary-action" onClick={() => setExchangeSale(selected)}>
                   <ArrowRightLeft size={17} /> Cambio
                 </button>
+                {onReturn && (
+                  <button type="button" className="secondary-action" onClick={() => onReturn(selected)}>
+                    <Undo2 size={17} /> Reso o rimborso
+                  </button>
+                )}
                 <p className="sale-detail-note">
-                  La cliente riporta dei capi e ne prende altri (o nessuno): incassi la differenza che decidi,
-                  oppure, se il nuovo costa meno, le dai un buono.
+                  <b>Cambio:</b> la cliente riporta dei capi e ne prende altri (o nessuno): incassi la
+                  differenza che decidi, oppure, se il nuovo costa meno, le dai un buono.{" "}
+                  <b>Reso o rimborso:</b> la cliente riporta il capo e riceve un buono o i contanti.
                 </p>
               </div>
             ) : selected.status === "OPEN" ? (

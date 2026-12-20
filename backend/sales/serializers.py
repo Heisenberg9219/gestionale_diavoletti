@@ -15,6 +15,8 @@ class CashSessionSerializer(serializers.ModelSerializer):
     card_payments_total = serializers.SerializerMethodField()
     # Contanti da contributi liste regalo e vendita buoni.
     other_cash_total = serializers.SerializerMethodField()
+    # Contanti restituiti ai clienti con i resi rimborsati in questa sessione.
+    cash_refunds_total = serializers.SerializerMethodField()
 
     def _payment_totals(self, session):
         from django.db.models import Sum
@@ -41,6 +43,10 @@ class CashSessionSerializer(serializers.ModelSerializer):
 
     def get_card_payments_total(self, session):
         return str(self._payment_totals(session).get("CARD", Decimal("0.00")))
+
+    def get_cash_refunds_total(self, session):
+        from .services import cash_refunds_total
+        return str(cash_refunds_total(session))
 
     def get_other_cash_total(self, session):
         from .services import other_cash_income_total
@@ -76,6 +82,21 @@ class SaleSerializer(OwnerOnlyFieldsMixin, serializers.ModelSerializer):
     exchange = serializers.SerializerMethodField()
     replaced_by = serializers.SerializerMethodField()
     item_exchanges = serializers.SerializerMethodField()
+    customer_returns = serializers.SerializerMethodField()
+
+    def get_customer_returns(self, sale):
+        return [
+            {
+                "id": str(item.id),
+                "number": item.number,
+                "confirmed_at": item.confirmed_at,
+                "total_refund_amount": str(item.total_refund_amount),
+                "refund_method": item.refund_method,
+                "cash_refund_amount": str(item.cash_refund_amount),
+            }
+            for item in sorted(sale.customer_returns.all(), key=lambda item: item.confirmed_at or item.created_at)
+            if item.status == "CONFIRMED"
+        ]
 
     def get_item_exchanges(self, sale):
         return SaleExchangeSerializer(sale.item_exchanges.all(), many=True).data

@@ -1,6 +1,16 @@
 import { useEffect, useState } from "react";
-import { ArrowLeft, CheckCircle2, PackageSearch, RefreshCcw, Search, Ticket, XCircle } from "lucide-react";
+import {
+  ArrowLeft,
+  Banknote,
+  CheckCircle2,
+  PackageSearch,
+  RefreshCcw,
+  Search,
+  Ticket,
+  XCircle,
+} from "lucide-react";
 import { request } from "../api";
+import { askConfirm } from "../components/Dialogs";
 import PaginatedRows from "../components/PaginatedRows";
 import "../returns.css";
 
@@ -132,6 +142,7 @@ export default function ReturnsPage({
       voucherId: confirmed.return_voucher,
       code: voucher?.code || "",
       amount: Number(confirmed.total_refund_amount),
+      voucherAmount: voucher ? Number(voucher.initial_amount) : 0,
       returnNumber: confirmed.number,
     };
   }
@@ -140,6 +151,13 @@ export default function ReturnsPage({
     const lines = Object.entries(selectedLines).filter(([, value]) => value);
     if (!lines.length) return setError("Seleziona almeno un articolo da restituire.");
     if (!reason.trim()) return setError("Inserisci il motivo del reso.");
+    if (
+      mode === "cash" &&
+      !(await askConfirm(
+        "Rimborsare in contanti gli articoli selezionati? I soldi escono dalla cassa aperta oggi e gli articoli rientrano in magazzino. Il rimborso in contanti non si può annullare.",
+      ))
+    )
+      return;
     setSaving(true);
     setError("");
     let draft = null;
@@ -158,7 +176,10 @@ export default function ReturnsPage({
           }),
         });
       }
-      const confirmed = await request(`/returns/returns/${draft.id}/confirm/`, { method: "POST" });
+      const confirmed = await request(`/returns/returns/${draft.id}/confirm/`, {
+        method: "POST",
+        body: JSON.stringify({ refund_method: mode === "cash" ? "CASH" : "VOUCHER" }),
+      });
       draft = null;
       const credit = await voucherCredit(confirmed);
       if (mode === "exchange" && credit.code && onStartExchange) {
@@ -368,7 +389,16 @@ export default function ReturnsPage({
                   </div>
                 ))}
               </div>
-              {voucherBlock && (
+              {voucherBlock && Number(detail.cash_refund_amount) > 0 && (
+                <div className="return-notice return-cash-notice">
+                  <Banknote size={18} />
+                  <span>
+                    Rimborsato in contanti <b>{euro.format(Number(detail.cash_refund_amount))}</b> dalla cassa
+                    del {dateFormat.format(new Date(detail.confirmed_at))}.
+                  </span>
+                </div>
+              )}
+              {voucherBlock && (voucher || !(Number(detail.cash_refund_amount) > 0)) && (
                 <div className="return-notice">
                   <Ticket size={18} />
                   {voucher ? (
@@ -437,9 +467,11 @@ export default function ReturnsPage({
                   )
                 ) : (
                   <p className="return-detail-note">
-                    {voucher
-                      ? "Questo reso non si può annullare: il buono è già stato usato, anche in parte, oppure non è più attivo."
-                      : "Impossibile verificare il buono: annullamento non disponibile."}
+                    {Number(detail.cash_refund_amount) > 0
+                      ? "Questo reso è stato rimborsato in contanti: non si può annullare."
+                      : voucher
+                        ? "Questo reso non si può annullare: il buono è già stato usato, anche in parte, oppure non è più attivo."
+                        : "Impossibile verificare il buono: annullamento non disponibile."}
                   </p>
                 ))}
               {detail.status === "DRAFT" && (
@@ -488,32 +520,49 @@ export default function ReturnsPage({
             <CheckCircle2 size={38} />
             <p className="eyebrow">Reso confermato</p>
             <h2>{completed.number}</h2>
-            <p>
-              Il buono di {euro.format(Number(completed.total_refund_amount))} è stato generato
-              {completed.voucher_code ? (
-                <>
-                  {" "}
-                  con codice <strong>{completed.voucher_code}</strong>
-                </>
-              ) : (
-                ""
-              )}
-              : consegnalo al cliente.
-            </p>
+            {Number(completed.cash_refund_amount) > 0 ? (
+              <p>
+                Consegna alla cliente{" "}
+                <strong>{euro.format(Number(completed.cash_refund_amount))} in contanti</strong>: escono dalla
+                cassa di oggi e gli articoli sono rientrati in magazzino.
+                {completed.voucher_code && (
+                  <>
+                    {" "}
+                    La parte pagata con un buono ({euro.format(Number(completed.credit?.voucherAmount || 0))})
+                    torna sul buono <strong>{completed.voucher_code}</strong>.
+                  </>
+                )}
+              </p>
+            ) : (
+              <p>
+                Il buono di {euro.format(Number(completed.total_refund_amount))} è stato generato
+                {completed.voucher_code ? (
+                  <>
+                    {" "}
+                    con codice <strong>{completed.voucher_code}</strong>
+                  </>
+                ) : (
+                  ""
+                )}
+                : consegnalo al cliente.
+              </p>
+            )}
             <div>
               <button className="secondary-action" onClick={resetWizard}>
                 Chiudi
               </button>
-              <button
-                className="primary-action"
-                onClick={() =>
-                  onStartExchange && completed.credit?.code
-                    ? onStartExchange(completed.credit)
-                    : onNavigate("Nuova vendita")
-                }
-              >
-                <RefreshCcw size={17} /> Avvia un cambio
-              </button>
+              {!(Number(completed.cash_refund_amount) > 0) && (
+                <button
+                  className="primary-action"
+                  onClick={() =>
+                    onStartExchange && completed.credit?.code
+                      ? onStartExchange(completed.credit)
+                      : onNavigate("Nuova vendita")
+                  }
+                >
+                  <RefreshCcw size={17} /> Avvia un cambio
+                </button>
+              )}
             </div>
           </article>
         </section>
@@ -635,7 +684,7 @@ export default function ReturnsPage({
                 <b>Il cliente non prende niente:</b> conferma e genera il buono da consegnargli. <b>Cambio</b>{" "}
                 (altra taglia o altro articolo): si apre la nuova vendita con il credito già applicato al
                 pagamento; se il nuovo articolo costa di più si paga la differenza, se costa di meno la
-                differenza resta sul buono.
+                differenza resta sul buono. <b>Rimborso:</b> la cliente riceve i contanti dalla cassa di oggi.
               </span>
             </div>
             {error && <p className="return-error">{error}</p>}
@@ -653,6 +702,13 @@ export default function ReturnsPage({
                 onClick={() => confirmReturn("exchange")}
               >
                 <RefreshCcw size={17} /> {saving ? "Registrazione..." : "Conferma e fai il cambio"}
+              </button>
+              <button
+                className="secondary-action return-confirm return-cash"
+                disabled={saving}
+                onClick={() => confirmReturn("cash")}
+              >
+                <Banknote size={17} /> {saving ? "Registrazione..." : "Rimborsa in contanti"}
               </button>
             </div>
           </section>

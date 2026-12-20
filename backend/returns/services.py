@@ -164,8 +164,17 @@ def _calculate_points_reversal(*, customer_return, refund_total):
 
 @transaction.atomic
 def confirm_customer_return(
-    *, customer_return, confirmed_by, confirmed_at=None
+    *, customer_return, confirmed_by, confirmed_at=None, refund_method=None, cash_session=None
 ):
+    """Conferma il reso: il capo rientra in magazzino e il cliente riceve un buono
+    oppure, con refund_method="CASH", i contanti dalla cassa aperta oggi.
+
+    In contanti si rimborsa solo la parte pagata con soldi: se la vendita era
+    stata pagata (anche in parte) con un buono, quella parte torna su un buono.
+    """
+    refund_method = refund_method or CustomerReturn.RefundMethod.VOUCHER
+    if refund_method not in CustomerReturn.RefundMethod.values:
+        raise ValidationError("Metodo di rimborso non valido.")
     customer_return = (
         CustomerReturn.objects.select_for_update(of=("self",))
         .select_related("original_sale", "customer", "location")
@@ -206,17 +215,42 @@ def confirm_customer_return(
     holder_last_name = (
         customer_return.customer.last_name if customer_return.customer else ""
     )
-    voucher = issue_voucher(
-        voucher_type=Voucher.Type.RETURN_CREDIT,
-        initial_amount=refund_total,
-        issued_by=confirmed_by,
-        issued_at=confirmed_at,
-        holder_first_name=holder_first_name,
-        holder_last_name=holder_last_name,
-        source_type="returns.CustomerReturn",
-        source_id=customer_return.id,
-        notes=f"Buono generato dal reso {return_number}",
-    )
+    cash_refund = Decimal("0.00")
+    voucher_amount = refund_total
+    if refund_method == CustomerReturn.RefundMethod.CASH:
+        from sales.models import SalePayment
+        from sales.services import resolve_cash_session_for_cash_income
+
+        cash_session = resolve_cash_session_for_cash_income(
+            location=customer_return.location, cash_session=cash_session
+        )
+        paid_with_vouchers = sale.payments.filter(
+            method__in=(SalePayment.Method.STORE_CREDIT, SalePayment.Method.GIFT_CARD)
+        ).aggregate(total=Sum("amount"))["total"] or Decimal("0.00")
+        voucher_share = Decimal("0.00")
+        if sale.final_total_amount > 0 and paid_with_vouchers > 0:
+            voucher_share = min(
+                refund_total,
+                _money(refund_total * paid_with_vouchers / sale.final_total_amount),
+            )
+        voucher_amount = voucher_share
+        cash_refund = _money(refund_total - voucher_share)
+    else:
+        cash_session = None
+
+    voucher = None
+    if voucher_amount > 0:
+        voucher = issue_voucher(
+            voucher_type=Voucher.Type.RETURN_CREDIT,
+            initial_amount=voucher_amount,
+            issued_by=confirmed_by,
+            issued_at=confirmed_at,
+            holder_first_name=holder_first_name,
+            holder_last_name=holder_last_name,
+            source_type="returns.CustomerReturn",
+            source_id=customer_return.id,
+            notes=f"Buono generato dal reso {return_number}",
+        )
 
     for line in lines:
         if line.restock:
@@ -254,11 +288,15 @@ def confirm_customer_return(
     customer_return.total_refund_amount = refund_total
     customer_return.points_reversed = points_reversed
     customer_return.return_voucher = voucher
+    customer_return.refund_method = refund_method
+    customer_return.cash_refund_amount = cash_refund
+    customer_return.cash_session = cash_session
     customer_return.confirmed_at = confirmed_at
     customer_return.confirmed_by = confirmed_by
     customer_return.save(update_fields=(
         "number", "status", "total_refund_amount", "points_reversed",
-        "return_voucher", "confirmed_at", "confirmed_by", "updated_at",
+        "return_voucher", "refund_method", "cash_refund_amount", "cash_session",
+        "confirmed_at", "confirmed_by", "updated_at",
     ))
     return customer_return
 
@@ -303,6 +341,11 @@ def cancel_confirmed_return(*, customer_return, cancelled_by, reason, cancelled_
     if not reason:
         raise ValidationError("L'annullamento richiede una motivazione.")
 
+    if customer_return.cash_refund_amount > 0:
+        raise ValidationError(
+            "Questo reso è stato rimborsato in contanti: non si può annullare. "
+            "Se il capo torna alla cliente, registra una nuova vendita."
+        )
     voucher = Voucher.objects.select_for_update().get(
         pk=customer_return.return_voucher_id
     )
@@ -372,3 +415,31 @@ def cancel_confirmed_return(*, customer_return, cancelled_by, reason, cancelled_
         "cancellation_reason", "updated_at",
     ))
     return customer_return
+
+
+def cash_refunds_in_period(date_from, date_to, location_ids=None):
+    """Rimborsi in contanti del periodo, nel giorno in cui sono stati fatti.
+
+    Servono agli incassi: un rimborso abbassa l'incasso del giorno del reso
+    (non quello della vendita originale), toglie dal margine la differenza tra
+    rimborso e costo del capo rientrato e toglie i pezzi rientrati.
+    """
+    queryset = CustomerReturn.objects.filter(
+        status=CustomerReturn.Status.CONFIRMED,
+        cash_refund_amount__gt=0,
+        confirmed_at__date__range=(date_from, date_to),
+    )
+    if location_ids:
+        queryset = queryset.filter(location_id__in=location_ids)
+    cash = queryset.aggregate(total=Sum("cash_refund_amount"))["total"] or Decimal("0.00")
+    cost = Decimal("0.00")
+    units = 0
+    for line in CustomerReturnLine.objects.filter(customer_return__in=queryset).select_related(
+        "original_sale_line", "customer_return"
+    ):
+        share = Decimal("1")
+        if line.customer_return.total_refund_amount > 0:
+            share = line.customer_return.cash_refund_amount / line.customer_return.total_refund_amount
+        cost += (line.original_sale_line.unit_cost_snapshot or Decimal("0")) * line.quantity * share
+        units += line.quantity
+    return {"cash": cash, "cost": _money(cost), "units": units}

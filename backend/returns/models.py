@@ -19,6 +19,10 @@ class CustomerReturn(UUIDTimeStampedModel):
         CONFIRMED = "CONFIRMED", "Confermato"
         CANCELLED = "CANCELLED", "Annullato"
 
+    class RefundMethod(models.TextChoices):
+        VOUCHER = "VOUCHER", "Buono"
+        CASH = "CASH", "Contanti"
+
     number = models.CharField(max_length=32, blank=True)
     original_sale = models.ForeignKey(
         "sales.Sale",
@@ -49,6 +53,24 @@ class CustomerReturn(UUIDTimeStampedModel):
         default=Decimal("0.00"),
     )
     points_reversed = models.PositiveIntegerField(default=0)
+    # Rimborso: con un buono (predefinito) oppure in contanti dalla cassa del giorno del reso.
+    refund_method = models.CharField(
+        max_length=16,
+        choices=RefundMethod.choices,
+        default=RefundMethod.VOUCHER,
+    )
+    cash_refund_amount = models.DecimalField(
+        max_digits=12,
+        decimal_places=2,
+        default=Decimal("0.00"),
+    )
+    cash_session = models.ForeignKey(
+        "sales.CashSession",
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name="cash_refunds",
+    )
     return_voucher = models.OneToOneField(
         "vouchers.Voucher",
         on_delete=models.PROTECT,
@@ -93,14 +115,24 @@ class CustomerReturn(UUIDTimeStampedModel):
                 name="return_refund_nonnegative",
             ),
             models.CheckConstraint(
+                condition=Q(cash_refund_amount__gte=0) & Q(cash_refund_amount__lte=models.F("total_refund_amount")),
+                name="return_cash_refund_within_total",
+            ),
+            models.CheckConstraint(
                 condition=(
                     ~Q(status="CONFIRMED")
-                    | Q(
-                        number__gt="",
-                        confirmed_at__isnull=False,
-                        confirmed_by__isnull=False,
-                        return_voucher__isnull=False,
-                        total_refund_amount__gt=0,
+                    | (
+                        Q(
+                            number__gt="",
+                            confirmed_at__isnull=False,
+                            confirmed_by__isnull=False,
+                            total_refund_amount__gt=0,
+                        )
+                        # Buono oppure rimborso in contanti registrato su una cassa.
+                        & (
+                            Q(return_voucher__isnull=False)
+                            | Q(refund_method="CASH", cash_refund_amount__gt=0, cash_session__isnull=False)
+                        )
                     )
                 ),
                 name="return_confirmed_audit",

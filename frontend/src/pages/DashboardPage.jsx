@@ -483,6 +483,10 @@ export default function DashboardPage({ user, onLogout }) {
                 setActive("Nuova vendita");
               }}
               onNavigate={setActive}
+              onReturn={(sale) => {
+                setReturnSale(sale);
+                setActive("Resi");
+              }}
             />
           ) : active === "Cassa" ? (
             <CashPage onNavigate={setActive} />
