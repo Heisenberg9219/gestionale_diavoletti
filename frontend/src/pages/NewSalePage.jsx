@@ -707,6 +707,41 @@ export default function NewSalePage({
       setPaying(false);
     }
   }
+  // Sconto o arrotondamento anche dopo un pagamento (es. il buono del cambio).
+  // Se il nuovo totale scende sotto quanto pagato con un buono, il buono viene
+  // tolto e riapplicato sul nuovo totale: quello che avanza resta sul buono.
+  async function setTotalAfterPayments(total, reason) {
+    const payments = sale.payments || [];
+    const paid = payments.reduce((sum, payment) => sum + Number(payment.amount || 0), 0);
+    let removedVoucher = false;
+    if (Math.round(total * 100) < Math.round(paid * 100)) {
+      const voucherMethods = ["STORE_CREDIT", "GIFT_CARD"];
+      if (payments.some((payment) => !voucherMethods.includes(payment.method)))
+        throw new Error(
+          `il nuovo totale (${euro.format(total)}) è inferiore a quanto già incassato in contanti o carta (${euro.format(
+            paid,
+          )}). Togli prima quel pagamento.`,
+        );
+      for (const payment of payments)
+        await request(`/sales/sales/${sale.id}/remove-payment/`, {
+          method: "POST",
+          body: JSON.stringify({ payment: payment.id, reason: "Buono riapplicato dopo lo sconto" }),
+        });
+      removedVoucher = true;
+    }
+    let updated = await request(`/sales/sales/${sale.id}/set-total/`, {
+      method: "POST",
+      body: JSON.stringify({ final_total_amount: total.toFixed(2), reason }),
+    });
+    if (removedVoucher) {
+      if (exchangeCredit?.code) {
+        setExchangeApplied(false);
+        await applyVoucher(exchangeCredit.code, updated);
+        updated = await request(`/sales/sales/${sale.id}/`);
+      } else setVoucherMessage("Il buono è stato tolto: riapplicalo sul nuovo totale.");
+    }
+    return updated;
+  }
   async function applyTotalDiscount() {
     const percentage = parsePercentage(totalDiscount);
     if (percentage === null)
@@ -718,13 +753,10 @@ export default function NewSalePage({
     setPaying(true);
     setPaymentError("");
     try {
-      const updated = await request(`/sales/sales/${sale.id}/set-total/`, {
-        method: "POST",
-        body: JSON.stringify({
-          final_total_amount: discounted.toFixed(2),
-          reason: `Sconto ${formatPercentage(percentage)}% sul totale`,
-        }),
-      });
+      const updated = await setTotalAfterPayments(
+        discounted,
+        `Sconto ${formatPercentage(percentage)}% sul totale`,
+      );
       setSale(updated);
       setRoundedTotal(Number(updated.final_total_amount).toFixed(2));
       const remaining = Math.max(0, paymentTotal(updated)).toFixed(2);
@@ -751,10 +783,7 @@ export default function NewSalePage({
       const previous = sale.manual_override_reason || "";
       const discountReason = previous.startsWith("Sconto") ? previous.replace(/ \+ arrotondamento$/, "") : "";
       const reason = discountReason ? `${discountReason} + arrotondamento` : "Arrotondamento al pagamento";
-      const updated = await request(`/sales/sales/${sale.id}/set-total/`, {
-        method: "POST",
-        body: JSON.stringify({ final_total_amount: total.toFixed(2), reason }),
-      });
+      const updated = await setTotalAfterPayments(total, reason);
       setSale(updated);
       setRoundedTotal(Number(updated.final_total_amount).toFixed(2));
       const remaining = Math.max(0, paymentTotal(updated)).toFixed(2);
@@ -1354,14 +1383,14 @@ export default function NewSalePage({
                       inputMode="decimal"
                       value={totalDiscount}
                       placeholder="Es. 10"
-                      disabled={paying || Boolean(sale?.payments?.length)}
+                      disabled={paying}
                       onChange={(event) => setTotalDiscount(event.target.value)}
                     />
                   </label>
                   <button
                     type="button"
                     className="secondary-action"
-                    disabled={paying || Boolean(sale?.payments?.length)}
+                    disabled={paying}
                     onClick={applyTotalDiscount}
                   >
                     Applica sconto
@@ -1377,19 +1406,21 @@ export default function NewSalePage({
                     <input
                       inputMode="decimal"
                       value={roundedTotal}
-                      disabled={paying || Boolean(sale?.payments?.length)}
+                      disabled={paying}
                       onChange={(event) => setRoundedTotal(event.target.value)}
                     />
                   </label>
                   <button
                     type="button"
                     className="secondary-action"
-                    disabled={paying || Boolean(sale?.payments?.length)}
+                    disabled={paying}
                     onClick={applyRounding}
                   >
                     Arrotonda
                   </button>
-                  <small>Disponibile prima di registrare pagamenti.</small>
+                  <small>
+                    Si possono usare anche dopo il buono del cambio: quello che avanza resta sul buono.
+                  </small>
                 </div>
                 <div className="voucher-apply">
                   <div

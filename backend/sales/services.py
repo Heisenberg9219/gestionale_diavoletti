@@ -552,12 +552,6 @@ def set_sale_total_override(
             "Il totale può essere modificato solo a vendita aperta."
         )
 
-    if sale.payments.exists():
-        raise ValidationError(
-            "Rimuovere i pagamenti prima di modificare "
-            "il totale della vendita."
-        )
-
     lines = list(
         sale.lines.select_for_update().order_by(
             "created_at",
@@ -577,6 +571,17 @@ def set_sale_total_override(
     if final_total_amount < 0:
         raise ValidationError(
             "Il totale finale non può essere negativo."
+        )
+
+    # Sconto e arrotondamento restano possibili anche dopo un pagamento già
+    # registrato (es. il buono del cambio), purché il nuovo totale non scenda
+    # sotto quanto è già stato pagato.
+    already_paid = _money(sale.payments.aggregate(total=Sum("amount"))["total"] or Decimal("0.00"))
+    if final_total_amount < already_paid:
+        raise ValidationError(
+            f"Il nuovo totale ({final_total_amount:.2f} €) è inferiore a quanto già pagato "
+            f"({already_paid:.2f} €). Togli prima il pagamento registrato, poi applica "
+            "sconto o arrotondamento."
         )
 
     base_amounts = [
