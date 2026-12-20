@@ -218,23 +218,15 @@ def confirm_customer_return(
     cash_refund = Decimal("0.00")
     voucher_amount = refund_total
     if refund_method == CustomerReturn.RefundMethod.CASH:
-        from sales.models import SalePayment
         from sales.services import resolve_cash_session_for_cash_income
 
+        # Rimborso in contanti: si restituisce tutto l'importo pagato per i capi
+        # resi, comunque fosse stata pagata la vendita. Nessun buono.
         cash_session = resolve_cash_session_for_cash_income(
             location=customer_return.location, cash_session=cash_session
         )
-        paid_with_vouchers = sale.payments.filter(
-            method__in=(SalePayment.Method.STORE_CREDIT, SalePayment.Method.GIFT_CARD)
-        ).aggregate(total=Sum("amount"))["total"] or Decimal("0.00")
-        voucher_share = Decimal("0.00")
-        if sale.final_total_amount > 0 and paid_with_vouchers > 0:
-            voucher_share = min(
-                refund_total,
-                _money(refund_total * paid_with_vouchers / sale.final_total_amount),
-            )
-        voucher_amount = voucher_share
-        cash_refund = _money(refund_total - voucher_share)
+        voucher_amount = Decimal("0.00")
+        cash_refund = refund_total
     else:
         cash_session = None
 

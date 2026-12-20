@@ -134,6 +134,15 @@ export default function ReturnsPage({
     setSelectedLines((current) => ({ ...current, [line.id]: { ...current[line.id], quantity } }));
   }
 
+  // Importo dei soli capi spuntati: è quello che si restituisce (sconto e arrotondamento compresi).
+  function selectedTotal() {
+    return (selectedSale?.lines || []).reduce((total, line) => {
+      const selected = selectedLines[line.id];
+      if (!selected) return total;
+      return total + (Number(line.net_amount) * selected.quantity) / Number(line.quantity || 1);
+    }, 0);
+  }
+
   async function voucherCredit(confirmed) {
     const voucher = confirmed.return_voucher
       ? await request(`/vouchers/vouchers/${confirmed.return_voucher}/`).catch(() => null)
@@ -142,7 +151,6 @@ export default function ReturnsPage({
       voucherId: confirmed.return_voucher,
       code: voucher?.code || "",
       amount: Number(confirmed.total_refund_amount),
-      voucherAmount: voucher ? Number(voucher.initial_amount) : 0,
       returnNumber: confirmed.number,
     };
   }
@@ -154,7 +162,7 @@ export default function ReturnsPage({
     if (
       mode === "cash" &&
       !(await askConfirm(
-        "Rimborsare in contanti gli articoli selezionati? I soldi escono dalla cassa aperta oggi e gli articoli rientrano in magazzino. Il rimborso in contanti non si può annullare.",
+        `Dai alla cliente ${euro.format(selectedTotal())} in contanti per gli articoli selezionati? I soldi escono dalla cassa aperta oggi e gli articoli rientrano in magazzino. Il rimborso in contanti non si può annullare.`,
       ))
     )
       return;
@@ -525,13 +533,6 @@ export default function ReturnsPage({
                 Consegna alla cliente{" "}
                 <strong>{euro.format(Number(completed.cash_refund_amount))} in contanti</strong>: escono dalla
                 cassa di oggi e gli articoli sono rientrati in magazzino.
-                {completed.voucher_code && (
-                  <>
-                    {" "}
-                    La parte pagata con un buono ({euro.format(Number(completed.credit?.voucherAmount || 0))})
-                    torna sul buono <strong>{completed.voucher_code}</strong>.
-                  </>
-                )}
               </p>
             ) : (
               <p>
@@ -708,7 +709,10 @@ export default function ReturnsPage({
                 disabled={saving}
                 onClick={() => confirmReturn("cash")}
               >
-                <Banknote size={17} /> {saving ? "Registrazione..." : "Rimborsa in contanti"}
+                <Banknote size={17} />{" "}
+                {saving
+                  ? "Registrazione..."
+                  : `Rimborsa in contanti${selectedTotal() > 0 ? ` ${euro.format(selectedTotal())}` : ""}`}
               </button>
             </div>
           </section>

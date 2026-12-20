@@ -66,15 +66,24 @@ class CashRefundTests(TestCase):
         sale_day = timezone.localdate(self.sale.confirmed_at)
         self.assertEqual(cash_refunds_in_period(sale_day, sale_day)["cash"], Decimal("0.00"))
 
-    def test_part_paid_with_a_voucher_goes_back_on_a_voucher(self):
+    def test_sale_paid_with_a_voucher_is_still_refunded_all_in_cash(self):
         SalePayment.objects.filter(sale=self.sale).delete()
         SalePayment.objects.create(sale=self.sale, method=SalePayment.Method.STORE_CREDIT, amount=Decimal("19.92"), created_by=self.user)
         SalePayment.objects.create(sale=self.sale, method=SalePayment.Method.CASH, amount=Decimal("29.88"), created_by=self.user)
         result = self.refund_one()
-        # 40% della vendita era pagato con un buono: 9,96 € tornano su un buono, 14,94 € in contanti.
-        self.assertEqual(result.cash_refund_amount, Decimal("14.94"))
-        self.assertEqual(result.return_voucher.initial_amount, Decimal("9.96"))
-        self.assertEqual(expected_cash_for_session(self.session), Decimal("85.06"))
+        # Con il rimborso in contanti si restituisce tutto, anche se la vendita era pagata in parte con un buono.
+        self.assertEqual(result.cash_refund_amount, Decimal("24.90"))
+        self.assertIsNone(result.return_voucher)
+        self.assertEqual(expected_cash_for_session(self.session), Decimal("75.10"))
+
+    def test_only_the_selected_piece_is_refunded(self):
+        # La vendita ha 2 pezzi (49,80 €): se ne rende uno, si rimborsano solo i suoi 24,90 €.
+        result = self.refund_one()
+        self.assertEqual(self.sale_line.quantity, 2)
+        self.assertEqual(result.cash_refund_amount, Decimal("24.90"))
+        second = self.refund_one()
+        self.assertEqual(second.cash_refund_amount, Decimal("24.90"))
+        self.assertEqual(expected_cash_for_session(self.session), Decimal("50.20"))
 
     def test_cash_refund_needs_an_open_cash_session(self):
         CashSession.objects.filter(pk=self.session.pk).update(status=CashSession.Status.CLOSED)
